@@ -157,7 +157,7 @@ function createWindow(): BrowserWindow {
   })
   win.once('ready-to-show', () => {
     if (!SELF_TEST) win.show()
-    else if (process.env.MW_SCREENSHOT) {
+    else if (process.env.MW_SCREENSHOT || process.env.MW_VIDEO_SHOTS) {
       // a hidden window paints lazily, so screenshots would show old frames. Showing it
       // fully transparent and off-screen makes it paint normally without anything appearing.
       win.setOpacity(0)
@@ -266,6 +266,78 @@ async function checkMenu(win: BrowserWindow): Promise<Record<string, unknown>> {
   }
   out.ok = !out.hasReload && screens.every(([id]) => out[id] === true)
   return out
+}
+
+/** the screens of the tutorial video, in the order the renderer must step through them */
+const VIDEO_STEPS = [
+  'start',
+  'pasted',
+  'word',
+  'spun',
+  'fastspin',
+  'tab1',
+  'tab2',
+  'v1',
+  'v2',
+  'spintax',
+  'rewrite',
+  'mass',
+  'keywords',
+  'seo',
+  'geo',
+  'quality',
+  'ai-edit',
+  'export',
+  'export2'
+]
+
+/**
+ * MW_VIDEO_SHOTS=<folder>: saves one 3200×1800 PNG per tutorial screen instead of running the
+ * self-test. Captured through the DevTools protocol, which always paints a fresh frame.
+ */
+async function videoShots(win: BrowserWindow, dir: string): Promise<void> {
+  const out: Record<string, unknown> = { shots: [] }
+  const js = <T>(code: string): Promise<T> => win.webContents.executeJavaScript(code) as Promise<T>
+  try {
+    await new Promise<void>((resolve) => win.webContents.once('did-finish-load', () => resolve()))
+    mkdirSync(dir, { recursive: true })
+    const only = process.env.MW_VIDEO_ONLY?.split(',')
+    const dbg = win.webContents.debugger
+    dbg.attach('1.3')
+    win.setContentSize(1600, 900)
+    await dbg.sendCommand('Emulation.setDeviceMetricsOverride', {
+      width: 1600,
+      height: 900,
+      deviceScaleFactor: 2,
+      mobile: false
+    })
+    await js(
+      `new Promise((res, rej) => { let n = 0; const t = setInterval(() => {
+        if (window.__mwTest) { clearInterval(t); res(true) }
+        else if (++n > 100) { clearInterval(t); rej(new Error('editor did not start')) } }, 50) })`
+    )
+    for (const step of VIDEO_STEPS) {
+      const state = await js(`window.__mwTest.video(${JSON.stringify(step)})`)
+      if (only && !only.includes(step)) continue
+      const shot = (await dbg.sendCommand('Page.captureScreenshot', { format: 'png' })) as {
+        data: string
+      }
+      const file = join(dir, `${step}.png`)
+      writeFileSync(file, Buffer.from(shot.data, 'base64'))
+      ;(out.shots as unknown[]).push({ file, state })
+    }
+    out.ok = true
+    // where every button, tab and word sits in each picture, for the video's camera
+    writeFileSync(join(dir, 'layout.json'), JSON.stringify(out.shots, null, 1))
+  } catch (e) {
+    out.ok = false
+    out.error = String(e)
+  }
+  console.log(
+    'SELFTEST ' +
+      JSON.stringify({ ok: out.ok, error: out.error, shots: (out.shots as unknown[]).length })
+  )
+  app.exit(out.ok ? 0 : 1)
 }
 
 async function selfTest(win: BrowserWindow, s: Services): Promise<void> {
@@ -404,7 +476,8 @@ if (!app.requestSingleInstanceLock() && !SELF_TEST) {
         },
         SELF_TEST
           ? {
-              fixedOutputFolder: selfTestOutDir(userDataDir),
+              // the tutorial video shows this folder on screen, so it must not name the user
+              fixedOutputFolder: process.env.MW_VIDEO_OUT ?? selfTestOutDir(userDataDir),
               fixedReportFolder: selfTestReportDir(userDataDir),
               fixedExportFolder: selfTestExportDir(userDataDir)
             }
@@ -424,7 +497,8 @@ if (!app.requestSingleInstanceLock() && !SELF_TEST) {
         )
       )
       const win = createWindow()
-      if (SELF_TEST) void selfTest(win, services)
+      if (SELF_TEST && process.env.MW_VIDEO_SHOTS) void videoShots(win, process.env.MW_VIDEO_SHOTS)
+      else if (SELF_TEST) void selfTest(win, services)
       app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) createWindow()
       })

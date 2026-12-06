@@ -154,6 +154,56 @@ No, true herbal infusions are caffeine-free.
 
 Between four and six minutes works for most blends.`
 
+/** the article the tutorial video follows (MW_VIDEO_SHOTS) */
+const VIDEO_ARTICLE = `# Coffee Grinder Guide: Fast, Quiet and Easy to Clean
+
+Our coffee grinder is fast, quiet and easy to clean. It turns whole beans into an even grind for two cups in about ten seconds, and the burrs lift out for a quick rinse.
+
+## Why a fresh grind matters
+
+Ground coffee loses its aroma within minutes. Grinding just before you brew keeps the flavour bright and the crema thick.
+
+## How to clean the grinder
+
+1. Unplug the grinder and empty the hopper.
+2. Lift out the top burr and brush away the old grounds.
+3. Rinse the burr, let it dry, and click it back in place.
+
+## Which grind size should you choose?
+
+Use a fine grind for espresso, a medium grind for filter coffee and a coarse grind for a French press.`
+
+/** the same article after spinning, for the screens that show versions */
+const VIDEO_SPUN = `# Coffee Grinder Guide: Fast, Quiet and Easy to Clean
+
+Our coffee grinder is {fast|quick|speedy}, {quiet|silent|hushed} and {easy|simple} to clean. It {turns|transforms} whole beans into {an even|a uniform|a consistent} grind for two cups in about ten seconds, and the burrs lift out for a {quick|fast|speedy} rinse.
+
+## Why a fresh grind matters
+
+Ground coffee {loses|sheds} its aroma within minutes. Grinding just before you brew keeps the {flavour|taste} {bright|lively} and the crema thick.
+
+## How to clean the grinder
+
+1. Unplug the grinder and empty the hopper.
+2. Lift out the top burr and {brush away|sweep off} the old grounds.
+3. Rinse the burr, let it dry, and click it back in place.
+
+## Which grind size should you choose?
+
+Use a fine grind for espresso, a medium grind for filter coffee and a coarse grind for a French press.`
+
+/** two versions the spun paragraph can produce, and the words that changed in each */
+const VIDEO_VERSIONS: Record<string, { text: string; words: string[] }> = {
+  v1: {
+    text: 'Our coffee grinder is quick, silent and simple to clean. It transforms whole beans into a uniform grind for two cups in about ten seconds, and the burrs lift out for a speedy rinse.',
+    words: ['quick', 'silent', 'simple', 'transforms', 'a uniform', 'speedy']
+  },
+  v2: {
+    text: 'Our coffee grinder is speedy, hushed and easy to clean. It turns whole beans into a consistent grind for two cups in about ten seconds, and the burrs lift out for a fast rinse.',
+    words: ['speedy', 'hushed', 'easy', 'turns', 'a consistent', 'fast']
+  }
+}
+
 const tokenApi: PairListApi = {
   search: (q, l, o) => window.mw.searchTokens(q, l, o),
   save: (k, v) => window.mw.saveToken(k, v),
@@ -2119,10 +2169,314 @@ export function App(): ReactElement {
       return { ok: false, error: String(e), steps }
     }
   }
+  // ------------------------------------------------- tutorial video screens (MW_VIDEO_SHOTS)
+
+  /** Puts the app in the state one shot of the tutorial video shows. Steps run in order. */
+  const videoHook = useRef<(step: string) => Promise<unknown>>(async () => null)
+  videoHook.current = async (step) => {
+    const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+    const until = async <T,>(label: string, fn: () => T | null | false | undefined): Promise<T> => {
+      const t0 = Date.now()
+      while (Date.now() - t0 < 8000) {
+        const v = fn()
+        if (v) return v
+        await wait(40)
+      }
+      throw new Error(`timed out waiting for: ${label}`)
+    }
+    const c = ctrl.current as EditorController
+    const load = (t: string): void => {
+      loading.current = true
+      c.setText(t)
+      loading.current = false
+      setDirty(false)
+    }
+    const tab = (label: string): void =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+        .find((b) => b.textContent === label)
+        ?.click()
+    const setInput = (el: HTMLInputElement, value: string): void => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, value)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    const button = (scope: string, label: string): HTMLButtonElement | undefined =>
+      [...document.querySelectorAll<HTMLButtonElement>(`${scope} button`)].find(
+        (b) => b.textContent?.trim() === label
+      )
+    const closeModal = async (): Promise<void> => {
+      if (!document.querySelector('.modal')) return
+      setModal(null)
+      await until('dialog closed', () => !document.querySelector('.modal'))
+    }
+    const select = (needle: string, from = 0): void => {
+      const at = c.getText().indexOf(needle, from)
+      if (at < 0) throw new Error(`"${needle}" is not in the text`)
+      c.setSelection(at, at + needle.length)
+    }
+    const para = (): number => c.getText().indexOf('Our coffee grinder')
+
+    switch (step) {
+      case 'start': {
+        await window.mw.saveAppSettings({ theme: 'light' })
+        await until('light theme', () => !matchMedia('(prefers-color-scheme: dark)').matches)
+        const p = await window.mw.createProject('Coffee grinder')
+        await refreshProjects(p.id)
+        await closeModal()
+        setFastSpin(false)
+        tab('Synonyms')
+        load('')
+        break
+      }
+      case 'pasted':
+        load(VIDEO_ARTICLE)
+        c.setSelection(0, 0)
+        break
+      case 'word':
+        select('fast', para())
+        await until(
+          'chips for fast',
+          () =>
+            document.querySelector('.synonyms strong')?.textContent === 'fast' &&
+            document.querySelector('.syn-chip')
+        )
+        break
+      case 'spun': {
+        const chips = [...document.querySelectorAll<HTMLElement>('.syn-chip')]
+        const pick = ['quick', 'speedy']
+          .map((w) => chips.find((e) => e.textContent?.trim() === w))
+          .filter((e): e is HTMLElement => !!e)
+        const use = pick.length === 2 ? pick : chips.slice(0, 2)
+        for (const [i, chip] of use.entries()) {
+          chip.click()
+          await until('alternative added', () =>
+            c
+              .getText()
+              .match(/\{[^{}]*\}/g)
+              ?.some((g) => g.split('|').length === i + 2)
+          )
+        }
+        break
+      }
+      case 'fastspin':
+        c.setSelection(0, 0)
+        setFastSpin(true)
+        await until('highlights', () => document.querySelectorAll('.cm-spinnable').length > 5)
+        break
+      case 'tab1':
+      case 'tab2': {
+        if (step === 'tab1') {
+          // start after the spin group, as if the writer had just made it
+          const g = c.getText().indexOf('}', para()) + 1
+          c.setSelection(g, g)
+        }
+        c.stepSpinnable(1)
+        const w = c.view.state.sliceDoc(c.getSelection().from, c.getSelection().to)
+        await until(
+          'synonyms follow',
+          () =>
+            document.querySelector('.synonyms strong')?.textContent === w &&
+            document.querySelector('.syn-chip')
+        )
+        break
+      }
+      case 'export2':
+        ;[...document.querySelectorAll<HTMLButtonElement>('.modal button')]
+          .find((b) => b.textContent?.trim() === 'another one')
+          ?.click()
+        await wait(300)
+        break
+      case 'v1':
+      case 'v2': {
+        setFastSpin(false)
+        const v = VIDEO_VERSIONS[step] as { text: string }
+        const start = para()
+        const end = c.getText().indexOf('\n', start)
+        load(c.getText().slice(0, start) + v.text + c.getText().slice(end))
+        c.setSelection(0, 0)
+        break
+      }
+      case 'spintax':
+        setFastSpin(false)
+        load(VIDEO_SPUN)
+        c.setSelection(0, 0)
+        break
+      case 'rewrite':
+        setModal('rewrite')
+        await until('rewrite preview', () => document.querySelector('.modal .preview'))
+        break
+      case 'mass': {
+        await closeModal()
+        setModal('mass')
+        await until('mass dialog', () => document.querySelector('.modal input[type="number"]'))
+        ;[...document.querySelectorAll<HTMLButtonElement>('.modal button')]
+          .find((b) => b.textContent?.startsWith('Choose folder'))
+          ?.click()
+        await until(
+          'folder chosen',
+          () => !document.querySelector('.mass-run .path')?.textContent?.includes('No folder')
+        )
+        setInput(document.querySelector('.modal input[type="number"]') as HTMLInputElement, '10')
+        await wait(50)
+        ;(document.querySelector('.modal footer button.primary') as HTMLButtonElement).click()
+        await until('mass run finished', () => document.querySelector('.mass-run .result'))
+        break
+      }
+      case 'keywords': {
+        await closeModal()
+        tab('Keywords')
+        const main = await until('keywords panel', () =>
+          document.querySelector<HTMLInputElement>('input[aria-label="Main keyword"]')
+        )
+        setInput(main, 'coffee grinder')
+        main.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+        await until('keyword card', () => document.querySelector('.kw-card'))
+        break
+      }
+      case 'seo':
+        tab('SEO')
+        await until('seo score', () => document.querySelector('.score'))
+        break
+      case 'geo':
+        tab('AI search')
+        await until('ai search score', () => document.querySelector('.score'))
+        break
+      case 'quality':
+        tab('Quality')
+        await until('quality tab', () => document.querySelector('.quality'))
+        break
+      case 'ai-edit': {
+        try {
+          await window.mw.aiSaveKey('anthropic', 'sk-ant-video-0000', false)
+        } catch {
+          await window.mw.aiSaveKey('anthropic', 'sk-ant-video-0000', true)
+        }
+        setAiStatus(await window.mw.aiStatus())
+        await wait(300)
+        tab('Synonyms')
+        const start = para()
+        const end = c.getText().indexOf('\n', start)
+        c.setSelection(start, end)
+        ;[...document.querySelectorAll<HTMLButtonElement>('.toolbar button')]
+          .find((b) => b.textContent?.includes('AI edit'))
+          ?.click()
+        await until('ai edit dialog', () => button('.modal', 'Rewrite'))
+        break
+      }
+      case 'export':
+        await closeModal()
+        setModal('export')
+        await until('export dialog', () => document.querySelector('.modal .seg button'))
+        button('.modal .seg', 'Word')?.click()
+        break
+      default:
+        throw new Error(`unknown video step ${step}`)
+    }
+    await wait(500)
+
+    // where things are, in screenshot pixels (the capture is at twice the CSS size)
+    type Box = [number, number, number, number]
+    const box = (r: { left: number; top: number; right: number; bottom: number }): Box =>
+      [r.left, r.top, r.right - r.left, r.bottom - r.top].map((v) => Math.round(v * 2)) as Box
+    const byText = (selector: string): Record<string, Box> => {
+      const out: Record<string, Box> = {}
+      for (const el of document.querySelectorAll<HTMLElement>(selector)) {
+        const t = el.textContent?.trim() ?? ''
+        if (t && !(t in out)) out[t] = box(el.getBoundingClientRect())
+      }
+      return out
+    }
+    const one = (selector: string): Box | null => {
+      const el = document.querySelector(selector)
+      return el ? box(el.getBoundingClientRect()) : null
+    }
+    /** a stretch of the article on one line */
+    const span = (needle: string, from = 0): Box | null => {
+      const at = c.getText().indexOf(needle, from)
+      const a = at < 0 ? null : c.view.coordsAtPos(at)
+      const b = at < 0 ? null : c.view.coordsAtPos(at + needle.length, -1)
+      return a && b ? box({ left: a.left, top: a.top, right: b.right, bottom: b.bottom }) : null
+    }
+    const p = para()
+    const pEnd = c.getText().indexOf('\n', p)
+    const first = p >= 0 ? c.view.coordsAtPos(p) : null
+    const last = p >= 0 ? c.view.coordsAtPos(pEnd, -1) : null
+    const content = document.querySelector('.cm-content')?.getBoundingClientRect()
+    const words: Record<string, Box | null> = {}
+    const want =
+      step === 'v1' || step === 'v2'
+        ? (VIDEO_VERSIONS[step] as { words: string[] }).words
+        : ['fast', '{fast|quick|speedy}', 'Coffee Grinder Guide']
+    for (const w of want) words[w] = span(w, w === 'Coffee Grinder Guide' ? 0 : p)
+    /** the smallest element showing this text */
+    const textBox = (needle: string): Box | null => {
+      let best: Element | null = null
+      for (const el of document.querySelectorAll('body *')) {
+        if (el.closest('.cm-editor')) continue
+        if (el.textContent?.includes(needle)) best = el
+      }
+      return best ? box(best.getBoundingClientRect()) : null
+    }
+    const texts: Record<string, Box | null> = {}
+    for (const t of [
+      'versions',
+      'Estimated cost',
+      'articles saved',
+      'less than 30%',
+      'possible versions',
+      'of the wording is new',
+      'Overall quality',
+      'AI-search readiness',
+      'SEO score',
+      'Coffee grinder Guide',
+      'Kept in'
+    ])
+      texts[t] = textBox(t)
+    const sel = c.getSelection()
+    const sa = sel.to > sel.from ? c.view.coordsAtPos(sel.from) : null
+    const sb = sel.to > sel.from ? c.view.coordsAtPos(sel.to, -1) : null
+    return {
+      step,
+      dialog: document.querySelector('.modal h2')?.textContent ?? null,
+      groups:
+        c
+          .getText()
+          .match(/\{[^{}]*\}/g)
+          ?.slice(0, 3) ?? [],
+      rects: {
+        toolbar: byText('.toolbar button'),
+        tabs: byText('[role="tab"]'),
+        chips: byText('.syn-chip'),
+        modalButtons: byText('.modal button'),
+        modal: one('.modal'),
+        side: one('.side, aside'),
+        projectSelect: one('select'),
+        status: one('.statusbar, .status-bar'),
+        panel: one('.tabpanel, [role="tabpanel"]'),
+        scores: [...document.querySelectorAll('.score')].map((e) => box(e.getBoundingClientRect())),
+        paragraph:
+          first && last && content
+            ? box({ left: content.left, top: first.top, right: content.right, bottom: last.bottom })
+            : null,
+        words,
+        texts,
+        selection:
+          sa && sb && sa.top === sb.top
+            ? box({ left: sa.left, top: sa.top, right: sb.right, bottom: sb.bottom })
+            : null,
+        selectedText: c.view.state.sliceDoc(sel.from, sel.to).slice(0, 40)
+      }
+    }
+  }
+
   useEffect(() => {
     if (new URLSearchParams(location.search).has('selftest')) {
-      ;(window as unknown as { __mwTest: { run(): Promise<unknown> } }).__mwTest = {
-        run: () => testHook.current()
+      ;(
+        window as unknown as {
+          __mwTest: { run(): Promise<unknown>; video(step: string): Promise<unknown> }
+        }
+      ).__mwTest = {
+        run: () => testHook.current(),
+        video: (step: string) => videoHook.current(step)
       }
     }
   }, [])

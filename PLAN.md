@@ -294,7 +294,8 @@ Each step ends with tests passing and a working build.
 A step-by-step video of MagicWords from start to finish, narrated by a female voice. It will be made with HyperFrames (HTML rendered to video).
 
 - **Project folder:** `C:/Users/paulg/Desktop/magicwords-video`. It was created with `npx hyperframes init`. The three storylines are in `STORYLINES.md` there.
-- **Status:** the storylines are written. No storyline has been picked and nothing is built yet. This was paused on 2026-12-05 because the weekly plan usage was at 98%.
+- **Status (2026-12-07):** storyline A is built: 83 s, 10 scenes, Kokoro voice and click sounds, no music yet. It waits for the user to approve the Studio preview and choose music (HeyGen sign-in or local MusicGen); it has not been rendered. Notes in `REVIEW.md` and `SPEC.md` in the video folder.
+- **Screens:** `node scripts/video-shots.mjs <folder>` (after `npm run build`) saves 19 real 3200×1800 captures of the coffee-grinder article plus `layout.json` (where each button, tab and word is). The video's `node tools/build.mjs` reads it to place the camera, cursor and highlights.
 - **Source:** [USER-GUIDE.md](USER-GUIDE.md) and the step-by-step guide doc (https://claude.ai/artifact/UpWaHrG3Q4xbXiDbNf8CiW).
 - **Screens:** use real app screenshots from the self-test, never drawn copies of the UI: `MW_END_TAB=<export|settings|about|licences|shortcuts|dark|light|quality|ai-wizard|ai-bulk|seo|geo|keywords|…> MW_SCREENSHOT=<file.png> npm run selftest`. Run them one at a time, never during a rebuild.
 - **Storylines:**
