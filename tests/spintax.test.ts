@@ -117,6 +117,15 @@ describe('generation', () => {
     )
   })
 
+  it('gives different versions for different fractional seeds (Math.random)', () => {
+    // the Rewrite and Export dialogs pass Math.random(); these all used to become seed 0
+    const { nodes } = parse(src)
+    const seeds = [0.11, 0.42, 0.73, 0.9051, 0.000123]
+    const versions = seeds.map((s) => generateOne(nodes, createRng(s)))
+    expect(new Set(versions).size).toBeGreaterThan(1)
+    expect(generateOne(nodes, createRng(0.42))).toBe(generateOne(nodes, createRng(0.42)))
+  })
+
   it('returns unique versions', () => {
     const { nodes } = parse(src)
     const r = generateMany(nodes, 10, { seed: 1 })

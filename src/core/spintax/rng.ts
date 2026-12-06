@@ -7,7 +7,9 @@ export interface Rng {
 }
 
 function hashSeed(seed: number | string): number {
-  if (typeof seed === 'number') return seed >>> 0
+  if (typeof seed === 'number' && Number.isInteger(seed)) return seed >>> 0
+  // a fraction such as Math.random() would truncate to 0 above, so every seed gave the same spin
+  if (typeof seed === 'number') seed = String(seed)
   let h = 2166136261
   for (let i = 0; i < seed.length; i++) {
     h ^= seed.charCodeAt(i)
