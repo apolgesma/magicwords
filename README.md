@@ -84,6 +84,17 @@ Open **Paid checks** in the toolbar and add your own account keys: Copyscape (us
 
 AI detectors are guesses and are labelled that way. `npm run selftest` runs all of this against local stand-ins (`scripts/fakeChecks.mjs`), so no key is needed and nothing is spent.
 
+## Pictures
+
+**Image** in the toolbar puts a picture in its own paragraph below the line the cursor is on:
+
+- **Unsplash** or **Pexels**: search, pick a photo, check the alt text, insert. Each needs a free key from the site ([Unsplash developers](https://unsplash.com/developers), [Pexels API](https://www.pexels.com/api/)), saved encrypted like the other keys, or set as `UNSPLASH_ACCESS_KEY` / `PEXELS_API_KEY`. The article links to the site's own copy of the photo and gets the credit line the site asks for; MagicWords also tells Unsplash when a photo is used, as its guidelines require. A new Unsplash key is limited to 50 searches an hour until Unsplash approves the app for production.
+- **AI picture**: made by OpenAI (GPT Image) or Google (Gemini) with the keys from AI settings; Claude does not make pictures. **Suggest from the text** has your writing AI describe a picture for the paragraph and write its alt text. The cost of each picture is shown first and counts towards the monthly AI limit. A picture is saved to `Documents/MagicWords/Images` only when you insert it.
+
+On export, Word files contain the pictures themselves (PNG, JPEG or GIF; anything that cannot be fetched leaves an "[Image: …]" note), and web page and Markdown exports copy pictures from this computer into a folder next to the file (`article-images/`). Fast spin and Apply tokens never change words inside a link or picture address.
+
+`npm run selftest` runs this against local stand-ins (`scripts/fakeImages.mjs`). The real services' request formats were written from their documentation and have not been tried with real keys yet.
+
 ## Writing for the SEO checks
 
 The SEO and AI-search tabs read your article's structure from simple Markdown:

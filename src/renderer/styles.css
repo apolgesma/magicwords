@@ -1791,3 +1791,63 @@ table.facts td {
 .ai-phrase-row strong {
   flex: none;
 }
+
+/* Insert image: photo results, the chosen photo, the AI picture */
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+  max-height: 340px;
+  overflow-y: auto;
+  margin: 8px 0;
+  padding: 2px;
+}
+.photo-grid .photo {
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  background: var(--border);
+}
+.photo-grid .photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.photo-grid .photo.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.picked {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+.picked label,
+label.block {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 4px;
+}
+.picked img.made {
+  max-width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  justify-self: start;
+}
+.image-key {
+  margin: 6px 0;
+}
+
+/* pictures in the export preview fit its width, as they do on the Word page */
+.doc-preview img {
+  max-width: 100%;
+  max-height: 360px;
+  height: auto;
+  display: block;
+  margin: 6px 0;
+}

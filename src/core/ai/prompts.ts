@@ -437,3 +437,34 @@ export function cleanDraft(text: string): string {
     .replace(/^\s*(?:here(?:'s| is)[^\n]*:|sure[,!][^\n]*)\n+/i, '')
     .trim()
 }
+
+// ------------------------------------------------------------------------ pictures
+
+/** A description to make a picture from, words to search photo sites with, and alt text. */
+export function imagePromptPrompt(opts: {
+  passage: string
+  title?: string
+  keyword?: string
+}): PromptSpec {
+  return {
+    task: 'imageprompt',
+    tier: 'fast',
+    system: [
+      'TASK: imageprompt',
+      'You choose a picture to go with a passage of an article.',
+      'prompt: a description for an image generator, 40 to 90 words: the subject, the setting, the light, the camera angle and the style (a natural, realistic photograph unless the passage calls for something else). No text, letters, logos, brand names or watermarks in the picture, and no real, named people.',
+      'query: 2 to 4 plain words to search a stock photo site with, the most visual subject first.',
+      'alt: alt text of at most 125 characters that says what the picture shows, in the language of the passage, without "image of" or "picture of"; include the main keyword only if it fits naturally.',
+      'Reply with JSON only: {"prompt":"...","query":"...","alt":"..."}'
+    ].join('\n'),
+    user: [
+      opts.title ? `Article title: ${opts.title}` : '',
+      opts.keyword ? `Main keyword: ${opts.keyword}` : '',
+      `<passage>\n${opts.passage}\n</passage>`
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    maxTokens: 1500,
+    effort: 'low'
+  }
+}

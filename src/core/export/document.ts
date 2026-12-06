@@ -17,7 +17,7 @@ export interface Inline {
   code?: boolean
   /** only http(s) and mailto links are kept; anything else becomes plain text */
   href?: string
-  /** an image: `text` is its alt text */
+  /** an image: `text` is its alt text; `src` passed `safeImageSrc` */
   image?: { src: string }
   /** a line break (text is empty) */
   br?: boolean
@@ -40,6 +40,18 @@ export function safeUrl(url: string): string | undefined {
   return SAFE_URL.test(u) && !/[\s<>"]/.test(u) ? u : undefined
 }
 
+/**
+ * A picture's address: on the web, a file on this computer (pictures made in MagicWords), or a
+ * path next to the exported file. Any other scheme (javascript:, data:) is dropped.
+ */
+export function safeImageSrc(src: string): string | undefined {
+  const u = src.trim()
+  if (!u || /[\s<>"]/.test(u)) return undefined
+  if (/^(https?:\/\/|file:\/\/)/i.test(u)) return u
+  // a relative path: no scheme, and not starting at the root of a drive
+  return /^[a-z][a-z0-9+.-]*:/i.test(u) || u.startsWith('//') ? undefined : u
+}
+
 interface Rule {
   re: RegExp
   make(m: RegExpExecArray, style: Style): Inline[]
@@ -49,7 +61,7 @@ const RULES: Rule[] = [
   {
     re: /!\[([^\]\n]*)\]\(([^)\n]*)\)/g,
     make: (m) => {
-      const src = safeUrl(m[2] as string)
+      const src = safeImageSrc(m[2] as string)
       const alt = (m[1] as string).trim()
       return src ? [{ text: alt, image: { src } }] : []
     }

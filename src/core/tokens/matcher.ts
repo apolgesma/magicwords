@@ -1,6 +1,7 @@
 import { escapeText, parse } from '../spintax/parse'
 import { matchCase } from '../spintax/case'
 import { findPhraseRanges } from '../spintax/phrases'
+import { addressRanges } from '../text/markdown'
 import type { AppliedToken, Token } from './types'
 
 const WORD = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu
@@ -76,6 +77,8 @@ export class TokenMatcher {
     for (const r of findPhraseRanges(text, opts.protectedPhrases ?? [])) {
       blocked.push([r.start, r.end])
     }
+    // a word inside a link or image address is part of the address, not of the text
+    blocked.push(...addressRanges(text))
     const isBlocked = (s: number, e: number): boolean =>
       blocked.some(([bs, be]) => s < be && e > bs)
 

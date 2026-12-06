@@ -50,6 +50,7 @@ export interface ToolbarProps {
     massRewrite(): void
     combine(): void
     template(): void
+    image(): void
     tokens(): void
     synonyms(): void
     keywords(): void
@@ -161,6 +162,12 @@ export function Toolbar({
           label="CSV template"
           title="Fill [column] placeholders from a spreadsheet"
           onClick={a.template}
+        />
+        <Btn
+          icon="🖼"
+          label="Image"
+          title="Insert a photo from Unsplash or Pexels, or a picture made by AI, below the cursor"
+          onClick={a.image}
         />
       </div>
       <div className="group" aria-label="AI">

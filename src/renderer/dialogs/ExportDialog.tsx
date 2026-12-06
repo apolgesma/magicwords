@@ -19,6 +19,10 @@ interface Props {
   title: string
   meta: PageMeta
   protectedWords: string[]
+  /** the format used last */
+  initialFormat: ExportFormat
+  /** remember the chosen format for next time */
+  onFormat(format: ExportFormat): void
   onConvertFromTags(text: string): void
   onClose(): void
 }
@@ -41,22 +45,20 @@ const FORMATS: Array<{ id: ExportFormat; label: string; hint: string }> = [
 
 type Content = 'original' | 'version' | 'spintax'
 
-const LAST_FORMAT = 'mw.exportFormat'
-const isFormat = (v: unknown): v is ExportFormat => FORMATS.some((f) => f.id === v)
-
 /** Save the article as Word, a web page, Markdown, plain text, or spintax with [spin] tags. */
 export function ExportDialog({
   text,
   title,
   meta,
   protectedWords,
+  initialFormat,
+  onFormat,
   onConvertFromTags,
   onClose
 }: Props): ReactElement {
-  const [format, setFormat] = useState<ExportFormat>(() => {
-    const last = localStorage.getItem(LAST_FORMAT)
-    return isFormat(last) ? last : 'docx'
-  })
+  // kept in the app settings, not localStorage: Electron's first localStorage read can block
+  // the page for seconds
+  const [format, setFormat] = useState<ExportFormat>(initialFormat)
   const hasSpins = useMemo(() => parse(text).nodes.some((n) => n.type === 'spin'), [text])
   const [content, setContent] = useState<Content>(hasSpins ? 'version' : 'spintax')
   const [seed, setSeed] = useState(() => Math.random())
@@ -101,7 +103,7 @@ export function ExportDialog({
   }
   const pick = (f: ExportFormat): void => {
     setFormat(f)
-    localStorage.setItem(LAST_FORMAT, f)
+    onFormat(f)
   }
 
   const save = async (): Promise<void> => {

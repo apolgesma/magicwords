@@ -37,14 +37,19 @@ describe('release switches', () => {
 describe('app settings', () => {
   it('starts with the defaults and keeps valid changes only', () => {
     const store = memoryStore()
-    expect(loadAppSettings(store)).toEqual({ theme: 'system', editorFontSize: 15 })
-    expect(saveAppSettings(store, { theme: 'dark' })).toEqual({ theme: 'dark', editorFontSize: 15 })
-    expect(saveAppSettings(store, { theme: 'purple', editorFontSize: 99 })).toEqual({
-      theme: 'dark',
-      editorFontSize: 15
-    })
+    const d = { theme: 'system', editorFontSize: 15, exportFormat: 'docx' }
+    expect(loadAppSettings(store)).toEqual(d)
+    expect(saveAppSettings(store, { theme: 'dark' })).toEqual({ ...d, theme: 'dark' })
+    expect(
+      saveAppSettings(store, { theme: 'purple', editorFontSize: 99, exportFormat: 'pdf' })
+    ).toEqual({ ...d, theme: 'dark' })
     expect(saveAppSettings(store, { editorFontSize: 18 }).editorFontSize).toBe(18)
-    expect(loadAppSettings(store)).toEqual({ theme: 'dark', editorFontSize: 18 })
+    expect(saveAppSettings(store, { exportFormat: 'spintags' }).exportFormat).toBe('spintags')
+    expect(loadAppSettings(store)).toEqual({
+      theme: 'dark',
+      editorFontSize: 18,
+      exportFormat: 'spintags'
+    })
   })
 
   it('survives a damaged value', () => {

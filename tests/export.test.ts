@@ -65,7 +65,12 @@ describe('parseInline', () => {
     expect(safeUrl('mailto:a@b.c')).toBe('mailto:a@b.c')
     expect(parseInline('[click](javascript:alert(1))').some((r) => r.href)).toBe(false)
     expect(parseInline('[click](javascript:void)')).toEqual([{ text: 'click' }])
-    expect(parseInline('![x](relative.jpg)')).toEqual([])
+    // a picture next to the exported file is kept; a script or data address is not
+    expect(parseInline('![x](relative.jpg)')).toEqual([
+      { text: 'x', image: { src: 'relative.jpg' } }
+    ])
+    expect(parseInline('![x](javascript:alert(1))').some((r) => r.image)).toBe(false)
+    expect(parseInline('![x](data:image/png;base64,AAAA)')).toEqual([])
   })
 
   it('leaves spintax and lone stars alone', () => {

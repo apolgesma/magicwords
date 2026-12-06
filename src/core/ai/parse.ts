@@ -290,3 +290,26 @@ export function parseReview(reply: string): ReviewResult {
     gaps: textList(o.gaps, 10, 240)
   }
 }
+
+// ------------------------------------------------------------------------------ pictures
+
+export interface ImagePromptResult {
+  prompt: string
+  query: string
+  alt: string
+}
+
+export function parseImagePrompt(reply: string): ImagePromptResult {
+  const o = obj(extractJson(reply), 'an object')
+  const prompt = text(o.prompt, 1500)
+  const query = text(o.query, 80)
+    .replace(/[^\p{L}\p{N}\s'-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const alt = text(o.alt, 200)
+    .replace(/[[\]{}|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!prompt) throw new AiParseError('No picture description came back.')
+  return { prompt, query, alt }
+}

@@ -1,5 +1,6 @@
 import { findPhraseRanges } from './phrases'
 import { parse } from './parse'
+import { addressRanges } from '../text/markdown'
 
 /** Words too common to be worth highlighting in fast-spin mode. */
 export const STOP_WORDS = new Set(
@@ -47,6 +48,8 @@ export function scanSpinnable(
   for (const r of findPhraseRanges(text, opts.protectedPhrases ?? [])) {
     blocked.push([r.start, r.end])
   }
+  // a word inside a link or image address is part of the address, not of the text
+  blocked.push(...addressRanges(text))
   const isBlocked = (s: number, e: number): boolean => blocked.some(([bs, be]) => s < be && e > bs)
 
   const toks: Array<{ text: string; start: number; end: number }> = []

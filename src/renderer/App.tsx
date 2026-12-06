@@ -72,6 +72,9 @@ import { AiPhrasePanel } from './components/AiPhrasePanel'
 import { ResearchDialog } from './dialogs/ResearchDialog'
 import { SchemaDialog } from './dialogs/SchemaDialog'
 import { TemplateDialog } from './dialogs/TemplateDialog'
+import { ImageDialog } from './dialogs/ImageDialog'
+import { imageContext, type ImageContext } from '../core/images/context'
+import { insertBlock } from '../core/images/markdown'
 import { Editor } from './editor/Editor'
 import type { EditorCallbacks, EditorController } from './editor/spinEditor'
 import { useChecks, type SideTab } from './lib/useChecks'
@@ -105,6 +108,7 @@ type ModalName =
   | 'about'
   | 'shortcuts'
   | 'formats'
+  | 'images'
 
 const WELCOME = `Welcome to MagicWords.
 
@@ -237,7 +241,8 @@ export function App(): ReactElement {
   const [dirty, setDirty] = useState(false)
   const [appSettings, setAppSettings] = useState<AppSettings>({
     theme: 'system',
-    editorFontSize: 15
+    editorFontSize: 15,
+    exportFormat: 'docx'
   })
   const [aboutTab, setAboutTab] = useState<'about' | 'licences'>('about')
 
@@ -280,6 +285,8 @@ export function App(): ReactElement {
   const [aiReason, setAiReason] = useState('')
   const [checksStatus, setChecksStatus] = useState<ChecksStatus | null>(null)
   const [checksReason, setChecksReason] = useState('')
+  /** what the picture is about, and where it goes (the cursor when the dialog opened) */
+  const [imageAt, setImageAt] = useState<{ context: ImageContext; pos: number } | null>(null)
   const [aiScope, setAiScope] = useState<{
     from: number
     to: number
@@ -788,9 +795,15 @@ export function App(): ReactElement {
         if (v) return v
         await wait(40)
       }
+      // a page that was busy for the whole wait gets one more look before giving up
+      const last = fn()
+      if (last) return last
       const onPage = document.querySelector('.ai-error')?.textContent
+      // what was on screen instead, so a failure can be understood from the report alone
+      const dialog = document.querySelector('.modal')?.getAttribute('aria-label') ?? 'none'
+      const crashed = document.querySelector('.crash, [role="alert"]')?.textContent?.slice(0, 200)
       throw new Error(
-        `timed out waiting for: ${label}${onPage ? ` (the page says: ${onPage})` : ''}`
+        `timed out waiting for: ${label}${onPage ? ` (the page says: ${onPage})` : ''} [open dialog: ${dialog}${crashed ? `; alert: ${crashed}` : ''}]`
       )
     }
     const c = ctrl.current as EditorController
@@ -909,12 +922,14 @@ export function App(): ReactElement {
       setModal('rewrite')
       await until('rewrite preview', () => document.querySelector('.modal .preview'))
       steps.rewrite = document.querySelector('.modal .preview')?.textContent?.slice(0, 60)
+      const exportOpened = performance.now()
       setModal('export')
       const tagsBtn = await until('export formats', () =>
         [...document.querySelectorAll<HTMLButtonElement>('.modal .seg button')].find(
           (b) => b.textContent === '[spin] tags'
         )
       )
+      steps.exportOpenMs = Math.round(performance.now() - exportOpened)
       tagsBtn.click()
       await until('export text', () =>
         (document.querySelector('.export-text') as HTMLTextAreaElement | null)?.value.includes(
@@ -1914,9 +1929,93 @@ export function App(): ReactElement {
         )
       }
 
-      // 23. export in every format (the files are checked by the main process afterwards)
+      // 22b. pictures: a photo from each site and one made by AI, each in its own paragraph
+      // below the cursor (the services are stand-ins started by the self-test)
       load(SEO_ARTICLE)
       await wait(200)
+      const intro = SEO_ARTICLE.indexOf('in five minutes.') + 5
+      const pictureFrom = async (site: 'Unsplash' | 'Pexels', key: string): Promise<string> => {
+        c.setSelection(intro, intro)
+        toolbarBtn('Image').click()
+        await until('image dialog', () => modalHas('Insert image') && segBtn(site))
+        segBtn(site).click()
+        const keyBox = await until(`${site} key box`, () =>
+          document.querySelector<HTMLInputElement>(`input[aria-label="${site} key"]`)
+        )
+        setInput(keyBox, key)
+        await wait(50)
+        const saveKey = modalBtn('Save key')
+        if (saveKey.disabled) modalBtn('Use for this session only').click()
+        else saveKey.click()
+        await until(`${site} key saved`, () => modalHas('…' + key.slice(-4)))
+        if (document.body.textContent?.includes(key)) throw new Error(`the ${site} key is visible`)
+        const query = (
+          document.querySelector('input[aria-label="Search photos"]') as HTMLInputElement
+        ).value
+        modalBtn('Search').click()
+        const first = await until(`${site} photos`, () =>
+          document.querySelector<HTMLButtonElement>('.photo-grid .photo')
+        )
+        first.click()
+        await until('photo chosen', () => !modalBtn('Insert photo').disabled)
+        modalBtn('Insert photo').click()
+        await until('photo inserted', () => !document.querySelector('.modal'))
+        return query
+      }
+      const imageQueries = [
+        await pictureFrom('Unsplash', 'unsplash-selftest-key-7001'),
+        await pictureFrom('Pexels', 'pexels-selftest-key-7002')
+      ]
+      // an AI picture: the writing AI describes one for the paragraph, OpenAI makes it
+      try {
+        await window.mw.aiSaveKey('openai', 'sk-selftest-openai-7003', false)
+      } catch {
+        await window.mw.aiSaveKey('openai', 'sk-selftest-openai-7003', true)
+      }
+      c.setSelection(intro, intro)
+      toolbarBtn('Image').click()
+      await until('image dialog', () => segBtn('AI picture'))
+      segBtn('AI picture').click()
+      await until('AI picture tab', () => modalBtn('Suggest from the text'))
+      modalBtn('Suggest from the text').click()
+      const described = await until(
+        'picture described',
+        () =>
+          (
+            document.querySelector(
+              'textarea[aria-label="Picture description"]'
+            ) as HTMLTextAreaElement
+          )?.value
+      )
+      const costShown = await until(
+        'picture cost',
+        () => document.querySelector('.modal .estimate')?.textContent
+      )
+      modalBtn('Make picture').click()
+      await until('picture made', () => document.querySelector('.modal img.made'), 15000)
+      modalBtn('Insert picture').click()
+      await until('picture inserted', () => !document.querySelector('.modal'))
+      const withPictures = c.getText()
+      steps.images = {
+        queries: imageQueries,
+        described: described.slice(0, 40),
+        costShown,
+        unsplash: withPictures.includes('on [Unsplash](https://unsplash.com/?utm_source='),
+        pexels: withPictures.includes('on [Pexels](https://www.pexels.com/)'),
+        ai: /!\[Chamomile tea brewing in a glass teapot\]\(file:\/\/\/[^)]+\.png\)/.test(
+          withPictures
+        ),
+        // all three sit right after the paragraph, newest first
+        order: [
+          withPictures.indexOf('![Chamomile tea'),
+          withPictures.indexOf('on [Pexels]'),
+          withPictures.indexOf('on [Unsplash]')
+        ].every((n, i, a) => n > intro && (i === 0 || n > (a[i - 1] as number)))
+      }
+      if (!Object.values(steps.images as Record<string, unknown>).every(Boolean))
+        throw new Error(`pictures were not inserted as expected: ${JSON.stringify(steps.images)}`)
+
+      // 23. export in every format (the files are checked by the main process afterwards)
       press('e')
       await until('export dialog', () => segBtn('Word'))
       // the dialog opens on the format used last ([spin] tags, from the Phase 2 steps)
@@ -2076,6 +2175,44 @@ export function App(): ReactElement {
         } else {
           commandRef.current(endTab as AppCommand)
           await until('screen', () => document.querySelector('.modal'))
+        }
+        await wait(700)
+        return { ok: true, steps, expectMassFiles: 8 }
+      }
+
+      // end states for screenshots of the image dialog (MW_END_TAB=images-stock, images-ai)
+      if (endTab === 'images-stock' || endTab === 'images-ai') {
+        tabButton('Synonyms').click()
+        load(SEO_ARTICLE)
+        const at = SEO_ARTICLE.indexOf('in five minutes.')
+        c.setSelection(at, at)
+        toolbarBtn('Image').click()
+        if (endTab === 'images-stock') {
+          await until('image dialog', () => segBtn('Unsplash'))
+          segBtn('Unsplash').click()
+          await until('search box', () => modalBtn('Search') && !modalBtn('Search').disabled)
+          modalBtn('Search').click()
+          const first = await until('photos', () =>
+            document.querySelector<HTMLButtonElement>('.photo-grid .photo')
+          )
+          first.click()
+          await until('alt text', () => document.querySelector('input[aria-label="Alt text"]'))
+        } else {
+          await until('image dialog', () => segBtn('AI picture'))
+          segBtn('AI picture').click()
+          await until('AI picture tab', () => modalBtn('Suggest from the text'))
+          modalBtn('Suggest from the text').click()
+          await until(
+            'picture described',
+            () =>
+              (
+                document.querySelector(
+                  'textarea[aria-label="Picture description"]'
+                ) as HTMLTextAreaElement
+              )?.value
+          )
+          modalBtn('Make picture').click()
+          await until('picture made', () => document.querySelector('.modal img.made'), 15000)
         }
         await wait(700)
         return { ok: true, steps, expectMassFiles: 8 }
@@ -2563,6 +2700,29 @@ export function App(): ReactElement {
     setModal('aiEdit')
   }
 
+  const openImages = (): void => {
+    const c = ctrl.current
+    if (!c) return
+    const full = c.getText()
+    const sel = c.getSelection()
+    setImageAt({
+      context: imageContext(full, sel, { keyword: keywords.main, fallbackTitle: title }),
+      pos: sel.to
+    })
+    setModal('images')
+  }
+
+  /** Put the picture's lines in their own paragraph below the cursor's line. */
+  const insertImage = (markdown: string, message: string): void => {
+    const c = ctrl.current
+    if (!c || !imageAt) return
+    const r = insertBlock(c.getText(), imageAt.pos, markdown)
+    c.applyText(r.text, { from: r.from, to: r.to })
+    setDirty(true)
+    flash(message)
+    closeDialog()
+  }
+
   const openAiSpin = (): void => {
     if (needKey('use AI spin')) return
     const c = ctrl.current
@@ -2819,6 +2979,7 @@ export function App(): ReactElement {
     massRewrite: () => setModal('mass'),
     combine: () => setModal('combine'),
     template: () => setModal('template'),
+    image: openImages,
     tokens: () => setModal('tokens'),
     synonyms: () => setModal('synonyms'),
     keywords: () => setModal('keywords'),
@@ -3086,6 +3247,11 @@ export function App(): ReactElement {
           title={title}
           meta={meta}
           protectedWords={protectedWords}
+          initialFormat={appSettings.exportFormat}
+          onFormat={(f) => {
+            setAppSettings((a) => ({ ...a, exportFormat: f }))
+            void window.mw.saveAppSettings({ exportFormat: f }).catch(fail)
+          }}
           onClose={closeDialog}
           onConvertFromTags={(t) => ctrl.current?.applyText(fromSpinTags(t))}
         />
@@ -3203,6 +3369,18 @@ export function App(): ReactElement {
               closeDialog()
           }}
           onSettings={() => openAiSettings()}
+          onSpent={refreshAi}
+          onClose={closeDialog}
+        />
+      )}
+      {modal === 'images' && imageAt && (
+        <ImageDialog
+          context={imageAt.context}
+          keyword={keywords.main}
+          projectId={projectId}
+          aiReady={aiReady}
+          onInsert={insertImage}
+          onAiSettings={() => openAiSettings()}
           onSpent={refreshAi}
           onClose={closeDialog}
         />

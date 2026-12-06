@@ -149,6 +149,13 @@ function fakeAnswer(task, system, user) {
           { phrase: 'take care of', alternatives: ['look after', 'care for'] }
         ]
       })
+    case 'imageprompt':
+      return JSON.stringify({
+        prompt:
+          'A glass teapot of chamomile tea on a wooden kitchen table, soft morning light, natural photograph, no text.',
+        query: 'chamomile tea',
+        alt: 'Chamomile tea brewing in a glass teapot'
+      })
     case 'research': {
       const seed = between(user, 'Seed keyword:', '\n') || 'topic'
       return JSON.stringify({

@@ -6,6 +6,7 @@ import { checkEdit } from '../../core/ai/guards'
 import {
   AiParseError,
   extractTagged,
+  parseImagePrompt,
   parseMeta,
   parseOutline,
   parsePhrases,
@@ -15,6 +16,7 @@ import {
   parseSynonyms,
   parseTitles,
   type FaqEntry,
+  type ImagePromptResult,
   type MetaResult,
   type OutlineSection,
   type PhraseIdea,
@@ -25,6 +27,7 @@ import {
   cleanDraft,
   draftPrompt,
   editPrompt,
+  imagePromptPrompt,
   metaPrompt,
   outlinePrompt,
   phrasesPrompt,
@@ -303,6 +306,16 @@ export class AiTasks {
     const spend = new Spend()
     const phrases = await runParsed(this.runner, phrasesPrompt(input), parsePhrases, opts, spend)
     return { phrases, costUsd: spend.total }
+  }
+
+  /** what picture would suit a passage: a description to make one, search words and alt text */
+  async imagePrompt(
+    input: { passage: string; title?: string; keyword?: string },
+    opts: TaskOptions = {}
+  ): Promise<ImagePromptResult & Costed> {
+    const spend = new Spend()
+    const r = await runParsed(this.runner, imagePromptPrompt(input), parseImagePrompt, opts, spend)
+    return { ...r, costUsd: spend.total }
   }
 
   async reviewForAiSearch(

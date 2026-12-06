@@ -14,6 +14,7 @@ import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { startFakeAnthropic } from './fakeAnthropic.mjs'
 import { startFakeChecks } from './fakeChecks.mjs'
+import { startFakeImages } from './fakeImages.mjs'
 
 const require = createRequire(import.meta.url)
 const root = resolve(import.meta.dirname, '..')
@@ -33,11 +34,13 @@ const EXPECTED_TASKS = [
   'meta',
   'research',
   'phrases',
-  'review'
+  'review',
+  'imageprompt'
 ]
 
 const fake = await startFakeAnthropic()
 const fakeChecks = await startFakeChecks()
+const fakeImages = await startFakeImages()
 
 const child = spawn(command, args, {
   cwd: root,
@@ -45,7 +48,8 @@ const child = spawn(command, args, {
     ...process.env,
     MW_SELFTEST: '1',
     MW_AI_BASE_URL: fake.url,
-    MW_CHECKS_BASE_URL: fakeChecks.url
+    MW_CHECKS_BASE_URL: fakeChecks.url,
+    MW_IMAGES_BASE_URL: fakeImages.url
   },
   stdio: ['ignore', 'pipe', 'pipe']
 })
@@ -57,8 +61,10 @@ child.stderr.on('data', (d) => (output += d))
 const finish = async (code) => {
   fake.closeAllConnections()
   fakeChecks.closeAllConnections()
+  fakeImages.closeAllConnections()
   await fake.close()
   await fakeChecks.close()
+  await fakeImages.close()
   process.exit(code)
 }
 
@@ -126,6 +132,40 @@ child.on('exit', async (code) => {
   if (result.ok && !scans.every((r) => r.flags?.store === false && r.flags?.facts === false)) {
     result.ok = false
     result.error = 'An Originality.ai scan asked for more than was needed.'
+  }
+
+  // what reached the (fake) picture services
+  const pics = fakeImages.requests
+  result.imageRequests = Object.fromEntries(
+    [
+      ...new Set(
+        pics.map((r) => `${r.method} ${r.path.replace(/\/(unsplash|pexels)-\d+\.png$/, '/*.png')}`)
+      )
+    ].map((k) => [
+      k,
+      pics.filter(
+        (r) => `${r.method} ${r.path.replace(/\/(unsplash|pexels)-\d+\.png$/, '/*.png')}` === k
+      ).length
+    ])
+  )
+  const picNeeded = [
+    'GET /unsplash/search/photos',
+    'GET /pexels/v1/search',
+    'POST /openai/v1/images/generations'
+  ]
+  const picUnseen = picNeeded.filter((k) => !(k in result.imageRequests))
+  if (picUnseen.length > 0 && result.ok) {
+    result.ok = false
+    result.error = `The picture scenario never called: ${picUnseen.join(', ')}`
+  }
+  // Unsplash asks to be told when a photo is used; every call to a service carried a key
+  if (result.ok && !pics.some((r) => /^\/unsplash\/photos\/[^/]+\/download$/.test(r.path))) {
+    result.ok = false
+    result.error = 'Inserting an Unsplash photo did not report it as used.'
+  }
+  if (result.ok && !pics.every((r) => r.keyed || r.path.startsWith('/img/'))) {
+    result.ok = false
+    result.error = 'A picture service was called without its key.'
   }
 
   console.log(JSON.stringify(result, null, 2))

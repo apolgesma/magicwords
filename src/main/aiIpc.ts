@@ -140,7 +140,7 @@ function defaultsFrom(v: unknown): BulkDefaults {
 }
 
 /** The page cannot see an error's type, only its text, so the code goes into the text. */
-async function coded<T>(p: Promise<T>): Promise<T> {
+export async function coded<T>(p: Promise<T>): Promise<T> {
   try {
     return await p
   } catch (e) {

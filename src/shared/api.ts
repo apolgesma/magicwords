@@ -48,6 +48,11 @@ import type { ArticleExportRequest, ExportFormat } from '../main/articleExport'
 import type { LicenceStatus } from '../main/licence'
 import type { Notice } from '../main/notices'
 import type { UpdateStatus } from '../main/updates'
+import type { Aspect } from '../core/images/ai'
+import type { Orientation, StockPage, StockPhoto, StockProvider } from '../core/images/stock'
+import type { ImagePromptResult } from '../core/ai/parse'
+import type { GeneratedImage, ImagesStatus } from '../main/images/service'
+import type { ImageSettings } from '../main/images/settings'
 
 export type { Article, ArticleSummary, ImportReport, Keyword, KeywordKind, Page, Project }
 export type { OpenedFile, MassRewriteProgress, MassRewriteResult, SpinnableRange, Token, PageMeta }
@@ -85,6 +90,17 @@ export type {
 
 export type { AppSettings, ArticleExportRequest, ExportFormat, LicenceStatus, Notice, Theme }
 export type { UpdateStatus }
+export type {
+  Aspect,
+  GeneratedImage,
+  ImagePromptResult,
+  ImageSettings,
+  ImagesStatus,
+  Orientation,
+  StockPage,
+  StockPhoto,
+  StockProvider
+}
 
 export interface AppInfo {
   name: string
@@ -324,6 +340,41 @@ export interface MagicWordsApi {
   /** save the quality report as a web page or PDF; the path, or null if cancelled */
   reportExport(html: string, name: string, format: 'html' | 'pdf'): Promise<string | null>
 
+  // pictures: Unsplash and Pexels (the user's own free keys) and AI pictures (OpenAI or Google)
+  imagesStatus(): Promise<ImagesStatus>
+  imagesSaveSettings(patch: Partial<ImageSettings>): Promise<ImageSettings>
+  imagesSaveKey(provider: StockProvider, key: string, sessionOnly: boolean): Promise<KeyStatus>
+  imagesClearKey(provider: StockProvider): Promise<KeyStatus>
+  /** a one-photo search that proves the key works; returns a sentence to show */
+  imagesTestKey(provider: StockProvider, requestId: string): Promise<string>
+  imagesSearch(req: {
+    requestId: string
+    provider: StockProvider
+    query: string
+    page: number
+    orientation: Orientation
+  }): Promise<StockPage>
+  /** tell the photo site a photo was used (Unsplash asks for this) */
+  imagesUsed(provider: StockProvider, downloadLocation: string): Promise<void>
+  /** an AI suggestion for a passage: a picture description, search words and alt text */
+  imagesSuggest(req: {
+    requestId: string
+    projectId: number
+    passage: string
+    title?: string
+    keyword?: string
+  }): Promise<ImagePromptResult & { costUsd: number }>
+  /** dollars the next AI picture will cost with the saved settings */
+  imagesEstimate(aspect?: Aspect): Promise<number>
+  imagesGenerate(req: {
+    requestId: string
+    projectId: number
+    prompt: string
+    aspect: Aspect
+  }): Promise<GeneratedImage>
+  /** write a made picture to the images folder; returns the address for the article */
+  imagesSave(id: string, alt: string): Promise<{ src: string; path: string }>
+
   // bulk article generator (at most 50 per run)
   bulkStart(req: {
     items: BulkItem[]
@@ -452,7 +503,18 @@ const names = {
   checksSaved: 0,
   checksSaveReport: 0,
   checksLocalUniqueness: 0,
-  reportExport: 0
+  reportExport: 0,
+  imagesStatus: 0,
+  imagesSaveSettings: 0,
+  imagesSaveKey: 0,
+  imagesClearKey: 0,
+  imagesTestKey: 0,
+  imagesSearch: 0,
+  imagesUsed: 0,
+  imagesSuggest: 0,
+  imagesEstimate: 0,
+  imagesGenerate: 0,
+  imagesSave: 0
 } satisfies Record<keyof MagicWordsApi, 0>
 
 export const API_METHODS = Object.keys(names) as Array<keyof MagicWordsApi>

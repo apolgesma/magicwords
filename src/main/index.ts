@@ -10,6 +10,8 @@ import {
   type AppCommand
 } from '../shared/api'
 import { ALL_PROVIDERS, type CheckProvider } from '../core/checks/types'
+import { STOCK_PROVIDERS, type StockProvider } from '../core/images/stock'
+import { ImageService } from './images/service'
 import { AiService } from './ai/service'
 import { CheckProviders } from './checks/providers'
 import { ChecksService } from './checks/service'
@@ -129,6 +131,46 @@ function createChecks(s: Services, userDataDir: string): ChecksService {
   })
 }
 
+const STOCK_KEY_ENV: Record<StockProvider, string> = {
+  unsplash: 'UNSPLASH_ACCESS_KEY',
+  pexels: 'PEXELS_API_KEY'
+}
+
+/**
+ * Pictures: the photo sites' keys (one encrypted file each, like the others) and the AI keys the
+ * writing features already use. Inserted AI pictures go to Documents/MagicWords/Images, where the
+ * user can find them; the self-test keeps them in its own data folder.
+ */
+function createImages(s: Services, ai: AiService, userDataDir: string): ImageService {
+  const fake = SELF_TEST ? process.env.MW_IMAGES_BASE_URL : undefined
+  return new ImageService({
+    store: s.library,
+    aiVaults: ai.vaults,
+    stockVaults: Object.fromEntries(
+      STOCK_PROVIDERS.map((p) => [
+        p,
+        new KeyVault(
+          join(userDataDir, `image-key-${p}.bin`),
+          systemCrypto,
+          SELF_TEST ? {} : process.env,
+          STOCK_KEY_ENV[p]
+        )
+      ])
+    ) as Record<StockProvider, KeyVault>,
+    folder: SELF_TEST
+      ? join(userDataDir, 'images')
+      : join(app.getPath('documents'), 'MagicWords', 'Images'),
+    baseUrls: fake
+      ? {
+          unsplash: `${fake}/unsplash`,
+          pexels: `${fake}/pexels/v1`,
+          openai: `${fake}/openai/v1`,
+          google: `${fake}/google/v1beta`
+        }
+      : undefined
+  })
+}
+
 const ICON = join(resourcesDir, 'icon.png')
 
 function createWindow(): BrowserWindow {
@@ -226,14 +268,29 @@ async function checkExports(dir: string): Promise<Record<string, unknown>> {
   const md = read(find(/\.md$/))
   const txt = read(find(/^(?!.*-spin-tags).*\.txt$/))
   const tags = read(find(/-spin-tags\.txt$/))
+  // the pictures inserted before the export: inside the Word file, and copied next to the page
+  const docxPictures = docx ? readFileSync(join(dir, docx)).includes('word/media/') : false
+  const htmlName = find(/\.html$/)
+  const pictureDir = htmlName ? join(dir, htmlName.replace(/\.html$/, '-images')) : ''
+  const copied = pictureDir && existsSync(pictureDir) ? readdirSync(pictureDir) : []
   const checks = {
-    docx: !!docx && docxText.includes('How to Brew Herbal Tea') && !docxText.includes('**'),
-    html: html.includes('<h1>') && html.includes('<title>') && html.includes('<li>'),
-    md: md.startsWith('# '),
+    docx:
+      !!docx &&
+      docxText.includes('How to Brew Herbal Tea') &&
+      !docxText.includes('**') &&
+      docxPictures,
+    html:
+      html.includes('<h1>') &&
+      html.includes('<title>') &&
+      html.includes('<li>') &&
+      html.includes('utm_source=magicwords') &&
+      copied.length === 1 &&
+      html.includes(`-images/${encodeURIComponent(copied[0] ?? '')}"`),
+    md: md.startsWith('# ') && md.includes('-images/'),
     txt: txt.length > 0 && !txt.includes('**') && !/^#/m.test(txt),
     spinTags: tags.includes('[spin]')
   }
-  return { files, ...checks, ok: Object.values(checks).every(Boolean) }
+  return { files, copiedPictures: copied, ...checks, ok: Object.values(checks).every(Boolean) }
 }
 
 /** Opens screens from the menu bar the way a click would, and checks they appear. */
@@ -447,6 +504,7 @@ if (!app.requestSingleInstanceLock() && !SELF_TEST) {
       const ai = createAi(services, userDataDir)
       const checks = createChecks(services, userDataDir)
       ai.bulk.setPaidChecker(checks.paidChecker())
+      const images = createImages(services, ai, userDataDir)
       applySettings(loadAppSettings(services.library))
 
       const updates = new Updates({
@@ -475,6 +533,7 @@ if (!app.requestSingleInstanceLock() && !SELF_TEST) {
           }),
           updates,
           licensesDir: join(resourcesDir, 'licenses'),
+          images,
           applySettings
         },
         SELF_TEST

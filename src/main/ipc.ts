@@ -12,6 +12,8 @@ import { readArticleFile, readPlainFile, writeTextFile } from './files'
 import { massRewrite, type MassRewriteProgress } from './massRewrite'
 import { aiHandlers } from './aiIpc'
 import { checksHandlers } from './checksIpc'
+import { imagesHandlers } from './imagesIpc'
+import type { ImageService } from './images/service'
 import type { ChecksService } from './checks/service'
 import { exportReport } from './reportExport'
 import { EXPORT_FORMATS, exportArticle, type ExportFormat } from './articleExport'
@@ -57,6 +59,8 @@ export interface AppParts {
   licence: LicenceManager
   updates: Updates
   licensesDir: string
+  /** pictures: photo sites, AI pictures, and fetching pictures for exports */
+  images: ImageService
   /** called when the settings change, to apply the theme to the window and native dialogs */
   applySettings(s: AppSettings): void
 }
@@ -109,6 +113,7 @@ export function registerIpc(
 
   const handlers: Handlers = {
     ...aiHandlers(ai, () => 0),
+    ...imagesHandlers(parts.images, ai),
     ...checksHandlers(checks, (html, name, format) =>
       exportReport(
         { parent: parent(), fixedFolder: testOptions.fixedReportFolder },
@@ -220,7 +225,11 @@ export function registerIpc(
     exportArticle: (req) => {
       const o = obj(req, 'export')
       return exportArticle(
-        { parent: parent(), fixedFolder: testOptions.fixedExportFolder },
+        {
+          parent: parent(),
+          fixedFolder: testOptions.fixedExportFolder,
+          loadImage: (src) => parts.images.load(src)
+        },
         {
           format: oneOf(o.format, 'format', EXPORT_FORMATS) as ExportFormat,
           name: str(o.name, 'name', 255),
