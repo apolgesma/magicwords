@@ -1,0 +1,68 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest }
+          - { name: macOS, os: macos-latest }
+          - { name: Linux, os: ubuntu-latest }
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # npm does not download the Electron binary for us (install scripts are allow-listed)
+      - name: Download Electron binary
+        run: node node_modules/electron/install.js
+
+      # builds resources/thesaurus.db from Princeton WordNet (not committed: 12 MB, generated)
+      - name: Build thesaurus database
+        run: npm run build:thesaurus
+
+      - name: Typecheck, lint, format, test
+        run: npm run check
+
+      # also collects the open-source licences for the About screen
+      - name: Build app
+        run: npm run build
+
+      - name: Self-test (Linux needs a virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run selftest
+
+      - name: Self-test
+        if: runner.os != 'Linux'
+        run: npm run selftest
+
+      # Unsigned for now. Code signing is added when the app is sold.
+      - name: Package installer
+        run: npx electron-builder --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MagicWords-${{ matrix.name }}
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.AppImage
+            release/*.deb
+          if-no-files-found: error

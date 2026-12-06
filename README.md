@@ -1,0 +1,129 @@
+# MagicWords
+
+Article spinner, rewriter and AI article writer for Windows, macOS and Linux (Electron + React + TypeScript).
+See [PLAN.md](PLAN.md) for the roadmap.
+
+## Getting started
+
+```bash
+npm install
+npm run build:thesaurus   # builds resources/thesaurus.db from Princeton WordNet (one time, downloads ~16 MB)
+npm run dev               # run the app with hot reload
+```
+
+## Commands
+
+| Command                   | What it does                                                              |
+| ------------------------- | ------------------------------------------------------------------------- |
+| `npm run dev`             | Start the app in development                                              |
+| `npm run check`           | Typecheck, lint, format check and all tests (what CI runs)                |
+| `npm test`                | Unit tests only                                                           |
+| `npm run build`           | Collect the licences, then compile main, preload and renderer into `out/` |
+| `npm run selftest`        | Start the built app headless and verify SQLite, IPC and the renderer      |
+| `npm run pack`            | Build an unpacked app in `release/` for the current OS                    |
+| `npm run dist`            | Build the installer for the current OS                                    |
+| `npm run build:thesaurus` | Rebuild the synonym database                                              |
+| `npm run build:licenses`  | Write the open-source licences for About → Licences                       |
+| `npm run build:icon`      | Redraw the app icons from `build/icon.svg`                                |
+
+## Using the editor
+
+| Do this                         | To get this                                                     |
+| ------------------------------- | --------------------------------------------------------------- |
+| Select a word                   | Synonyms appear on the right; click one to spin the word        |
+| **Fast spin** (toolbar)         | Every word or phrase with alternatives is highlighted           |
+| `Tab` / `Shift+Tab` (fast spin) | Jump to the next / previous highlighted word                    |
+| `F1`                            | Open the spin window next to the cursor (`Esc` closes it)       |
+| **Replace all**                 | Apply the current spin to every other occurrence of the word    |
+| **Remove spins** (toolbar)      | Click a spin to remove it; `Ctrl`+click removes just one option |
+| `Ctrl+O` / `Ctrl+S`             | Open / save as text                                             |
+| `Ctrl+E`                        | Export: Word, web page, Markdown, plain text or `[spin]` tags   |
+| `Ctrl+Z` / `Ctrl+Y`             | Undo / redo (every spin action is one step)                     |
+| `Ctrl+/`                        | All keyboard shortcuts                                          |
+
+Spin syntax: `{big|large|huge}`, nested `{a|{b|c}}`, and `\{`, `\}`, `\|`, `\\` for literal characters.
+
+## AI features (Claude)
+
+Open **AI settings** in the toolbar and paste your own Anthropic API key. It is stored encrypted by your operating system and is never shown again. Set a monthly spending limit there; the app refuses requests that would go over it and shows what each task cost.
+
+| Tool        | What it does                                                                                       |
+| ----------- | -------------------------------------------------------------------------------------------------- |
+| AI edit     | Rewrites the selected text (paraphrase, simplify, expand...) and shows the changes before applying |
+| AI spin     | Claude suggests alternatives; you tick the ones you want. Protected words are never touched        |
+| New article | Brief, titles, outline, drafting and meta description, with a cost estimate first                  |
+| Research    | Keyword ideas, intent and questions to add to the project                                          |
+| Bulk        | Up to 50 articles per run, with free checks and a cost estimate; paid checks are off               |
+
+`npm run selftest` runs these against a local stand-in for the Anthropic service (`scripts/fakeAnthropic.mjs`), so no key is needed and nothing is spent.
+
+## Paid checks (plagiarism and AI detection)
+
+Open **Paid checks** in the toolbar and add your own account keys: Copyscape (username and key), Originality.ai, GPTZero. Keys are stored encrypted by your operating system. Then open the **Quality** tab in the side panel: it combines the free checks with the two paid ones into one report. Each paid check shows its cost before you run it, and nothing paid runs by itself.
+
+| Service        | Plagiarism    | AI detection |
+| -------------- | ------------- | ------------ |
+| Copyscape      | yes (default) | no           |
+| Originality.ai | yes           | yes          |
+| GPTZero        | no            | yes          |
+
+AI detectors are guesses and are labelled that way. `npm run selftest` runs all of this against local stand-ins (`scripts/fakeChecks.mjs`), so no key is needed and nothing is spent.
+
+## Writing for the SEO checks
+
+The SEO and AI-search tabs read your article's structure from simple Markdown:
+
+```
+# Your title                      one per article
+## A section heading              ### for sub-sections
+- list item                       1. numbered step
+| a | b |                         tables
+[anchor text](https://...)        ![describe the image](photo.jpg)
+```
+
+Use **Page details** (SEO tab) for the title tag, meta description, author and dates; they are saved
+with the article when you press **Save here** in the library. Set the **main keyword** in the
+Keywords tab. Every check explains what it found and what to do, and **show** jumps to the spot.
+
+## Installers
+
+`npm run dist` builds the installer for the system it runs on: `MagicWords-Setup-<version>.exe` (Windows, NSIS), a `.dmg` for Intel and Apple Silicon Macs, or an AppImage and a `.deb` on Linux. GitHub Actions (`.github/workflows/build.yml`) builds all three. None are code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn.
+
+The icon is drawn in `build/icon.svg`; `npm run build:icon` turns it into `build/icon.png` (from which electron-builder makes the `.ico` and `.icns`) and `resources/icon.png` (the window icon).
+
+## Switches for selling
+
+`src/main/release.ts` holds two switches, both off:
+
+- **licensing:** asks for a licence key on the Settings screen. Write a `LicenceProvider` for the shop that issues the keys (`src/main/licence.ts`) and pass it in `src/main/index.ts`.
+- **updates:** checks for, downloads and installs new versions with electron-updater (`src/main/updates.ts`). Also add a `publish` section to `electron-builder.yml` saying where releases are published.
+
+## Error log
+
+Errors from the background process, the window and failed requests are written to `logs/magicwords.log` in the user's data folder (Help → Open the error log). It holds messages and stack traces only, never article text, and anything that looks like a key is blanked. At 1 MB it is renamed to `magicwords.old.log` and a new one is started.
+
+## Layout
+
+```
+src/core/       pure TypeScript, no Electron: spintax, tokens, thesaurus (fully unit tested)
+src/main/       Electron main process: SQLite (library, thesaurus), IPC, services
+src/preload/    the narrow, typed bridge between the page and the main process
+src/renderer/   React UI
+src/shared/     types shared by main, preload and renderer
+scripts/        build-thesaurus.ts, build-licenses.mjs, make-icon.mjs, selftest.mjs
+resources/      thesaurus.db and licenses/third-party.json (both generated, not committed),
+                the WordNet licence and the window icon
+build/          icon.svg and icon.png for the installers
+```
+
+## Optional: Moby Thesaurus
+
+The thesaurus is built from WordNet. For broader coverage, download the Moby Thesaurus II
+(`mthesaur.txt`, public domain, Project Gutenberg ebook #3202), save it as
+`.cache/moby/mthesaur.txt` and run `npm run build:thesaurus` again.
+
+## Data licences
+
+- **WordNet 3.1** (Princeton University): licence text in `resources/licenses/WORDNET-LICENSE.txt` (generated by the build script).
+  It is shown on the About → Licences screen, with the licence of every open-source package inside the app.
+- **Moby Thesaurus II**: public domain.

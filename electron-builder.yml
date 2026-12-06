@@ -1,0 +1,91 @@
+appId: com.magicwords.app
+productName: MagicWords
+copyright: Copyright (c) MagicWords
+
+directories:
+  output: release
+  # icon.png (1024 px, from icon.svg: npm run build:icon). electron-builder makes the
+  # Windows .ico and the macOS .icns from it.
+  buildResources: build
+
+# One name pattern for every installer: MagicWords-Setup-0.1.0.exe, MagicWords-0.1.0-arm64.dmg ...
+artifactName: ${productName}-${version}-${arch}.${ext}
+
+# Only the compiled app goes into the package. React and friends are bundled into out/renderer.
+files:
+  - out/**
+  - package.json
+  # SQLite source code is only needed to compile; the app loads the prebuilt binaries
+  - '!**/node_modules/better-sqlite3/{deps,src,build}/**'
+  # type declarations are for the editor, not the app
+  - '!**/node_modules/@types/**'
+  - '!**/node_modules/**/*.map'
+
+# Large data files stay outside the asar so SQLite can open them directly.
+extraResources:
+  - from: resources/thesaurus.db
+    to: thesaurus.db
+  - from: resources/licenses
+    to: licenses
+  - from: resources/icon.png
+    to: icon.png
+
+# better-sqlite3 ships N-API prebuilds (ABI-stable), so no rebuild against Electron is needed.
+npmRebuild: false
+asarUnpack:
+  - '**/node_modules/better-sqlite3/**'
+
+# Automatic updates are off (src/main/release.ts). To switch them on, set `updates: true` there
+# and say where new versions are published, for example:
+#   publish:
+#     provider: github
+#     owner: <account>
+#     repo: <repository>
+publish: null
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: MagicWords
+  # uninstalling keeps your projects and keys; they live in your user folder, not the program folder
+  deleteAppDataOnUninstall: false
+  artifactName: ${productName}-Setup-${version}.${ext}
+
+mac:
+  category: public.app-category.productivity
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+  # unsigned until the app is sold (needs an Apple Developer account); CI turns signing off
+dmg:
+  title: ${productName} ${version}
+
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Office
+  maintainer: MagicWords
+  synopsis: Article spinner, rewriter and AI article writer
+  description: >-
+    Spin and rewrite articles with a thesaurus, saved tokens and Claude, then check them for SEO,
+    AI search, keywords, readability and plagiarism.
+deb:
+  # the system libraries Electron needs on Debian and Ubuntu
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
