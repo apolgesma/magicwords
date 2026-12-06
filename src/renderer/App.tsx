@@ -2215,18 +2215,40 @@ export function App(): ReactElement {
     }
     const para = (): number => c.getText().indexOf('Our coffee grinder')
 
+    const projectAdd = (): HTMLButtonElement | undefined =>
+      document
+        .querySelector('input[placeholder="Project name"]')
+        ?.parentElement?.querySelector('button') ?? undefined
+
     switch (step) {
-      case 'start': {
+      case 'proj0':
+        // a fresh install: the app made "My first project"
         await window.mw.saveAppSettings({ theme: 'light' })
         await until('light theme', () => !matchMedia('(prefers-color-scheme: dark)').matches)
-        const p = await window.mw.createProject('Coffee grinder')
-        await refreshProjects(p.id)
         await closeModal()
         setFastSpin(false)
         tab('Synonyms')
         load('')
         break
+      case 'proj1': {
+        // the + button opens a name box; the writer types the project's name
+        document.querySelector<HTMLButtonElement>('button[title="New project"]')?.click()
+        const name = await until('name box', () =>
+          document.querySelector<HTMLInputElement>('input[placeholder="Project name"]')
+        )
+        setInput(name, 'Coffee grinder')
+        await until('add enabled', () => projectAdd()?.disabled === false)
+        break
       }
+      case 'start':
+        projectAdd()?.click()
+        await until(
+          'project created',
+          () =>
+            document.querySelector<HTMLSelectElement>('select')?.selectedOptions[0]?.textContent ===
+            'Coffee grinder'
+        )
+        break
       case 'pasted':
         load(VIDEO_ARTICLE)
         c.setSelection(0, 0)
@@ -2362,6 +2384,9 @@ export function App(): ReactElement {
         await until('ai edit dialog', () => button('.modal', 'Rewrite'))
         break
       }
+      case 'ai-closed':
+        await closeModal()
+        break
       case 'export':
         await closeModal()
         setModal('export')
@@ -2450,6 +2475,12 @@ export function App(): ReactElement {
         modal: one('.modal'),
         side: one('.side, aside'),
         projectSelect: one('select'),
+        projectPlus: one('button[title="New project"]'),
+        projectName: one('input[placeholder="Project name"]'),
+        projectAdd: (() => {
+          const b = projectAdd()
+          return b ? box(b.getBoundingClientRect()) : null
+        })(),
         status: one('.statusbar, .status-bar'),
         panel: one('.tabpanel, [role="tabpanel"]'),
         scores: [...document.querySelectorAll('.score')].map((e) => box(e.getBoundingClientRect())),

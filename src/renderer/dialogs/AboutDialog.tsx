@@ -106,8 +106,9 @@ export function AboutDialog({ tab, onTab, onClose }: Props): ReactElement {
           )}
           <p className="muted small">
             Synonyms come from WordNet 3.1, © Princeton University. The AI features use Claude by
-            Anthropic, ChatGPT models by OpenAI or Gemini by Google, and the paid checks use Copyscape, Originality.ai and GPTZero, each with your
-            own account. MagicWords sends nothing anywhere unless you use one of those.
+            Anthropic, ChatGPT models by OpenAI or Gemini by Google, and the paid checks use
+            Copyscape, Originality.ai and GPTZero, each with your own account. MagicWords sends
+            nothing anywhere unless you use one of those.
           </p>
           <div className="row">
             <button onClick={() => void window.mw.openDataFolder()}>Open the data folder</button>

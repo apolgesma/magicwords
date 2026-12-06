@@ -270,6 +270,8 @@ async function checkMenu(win: BrowserWindow): Promise<Record<string, unknown>> {
 
 /** the screens of the tutorial video, in the order the renderer must step through them */
 const VIDEO_STEPS = [
+  'proj0',
+  'proj1',
   'start',
   'pasted',
   'word',
@@ -287,6 +289,7 @@ const VIDEO_STEPS = [
   'geo',
   'quality',
   'ai-edit',
+  'ai-closed',
   'export',
   'export2'
 ]
