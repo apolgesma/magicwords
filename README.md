@@ -61,13 +61,14 @@ Open **AI settings** in the toolbar:
 
 Prices for every model are in [src/core/ai/models.ts](src/core/ai/models.ts), dated by `PRICES_AS_OF`; check each company's pricing page for changes.
 
-| Tool        | What it does                                                                                       |
-| ----------- | -------------------------------------------------------------------------------------------------- |
-| AI edit     | Rewrites the selected text (paraphrase, simplify, expand...) and shows the changes before applying |
-| AI spin     | The AI suggests alternatives; you tick the ones you want. Protected words are never touched        |
-| New article | Brief, titles, outline, drafting and meta description, with a cost estimate first                  |
-| Research    | Keyword ideas, intent and questions to add to the project                                          |
-| Bulk        | Up to 50 articles per run, with free checks and a cost estimate; paid checks are off               |
+| Tool        | What it does                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------ |
+| AI edit     | Rewrites the selected text (paraphrase, simplify, expand...) and shows the changes before applying     |
+| AI spin     | The AI suggests alternatives; you tick the ones you want. Protected words are never touched            |
+| New article | Brief, titles, outline, drafting and meta description, with a cost estimate first                      |
+| Research    | Keyword ideas, intent and questions to add to the project                                              |
+| Phrases     | In **My synonyms → ✨ Generate with AI**: phrases with alternatives on a topic, reviewed before adding |
+| Bulk        | Up to 50 articles per run, with free checks and a cost estimate; paid checks are off                   |
 
 `npm run selftest` runs these against a local stand-in for the Anthropic service (`scripts/fakeAnthropic.mjs`), so no key is needed and nothing is spent. The OpenAI and Gemini connections are covered by unit tests with a fake service (`tests/ai-providers.test.ts`).
 

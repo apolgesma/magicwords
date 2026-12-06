@@ -16,7 +16,13 @@ import type { OpenedFile } from '../main/files'
 import type { MassRewriteProgress, MassRewriteResult } from '../main/massRewrite'
 import type { BulkItem } from '../core/ai/bulkInput'
 import type { Brief, DraftPart, EditAction, SpinStrength } from '../core/ai/prompts'
-import type { MetaResult, OutlineSection, ResearchResult, ReviewResult } from '../core/ai/parse'
+import type {
+  MetaResult,
+  OutlineSection,
+  PhraseIdea,
+  ResearchResult,
+  ReviewResult
+} from '../core/ai/parse'
 import type { AiStatus } from '../main/ai/service'
 import type { AiProvider } from '../core/ai/models'
 import type { AiSettings } from '../main/ai/settings'
@@ -70,6 +76,7 @@ export type {
   KeyStatus,
   MetaResult,
   OutlineSection,
+  PhraseIdea,
   ResearchResult,
   ReviewResult,
   SpinResult,
@@ -152,6 +159,10 @@ export interface MagicWordsApi {
   saveCustomSynonyms(word: string, synonyms: string[]): Promise<void>
   deleteCustomSynonyms(word: string): Promise<void>
   clearCustomSynonyms(): Promise<void>
+  /** add many entries at once, merging with any already there */
+  addCustomSynonymsMany(
+    items: Array<{ phrase: string; alternatives: string[] }>
+  ): Promise<ImportReport>
   importCustomSynonymsDialog(): Promise<ImportReport | null>
   exportCustomSynonymsDialog(): Promise<string | null>
 
@@ -265,6 +276,14 @@ export interface MagicWordsApi {
     audience?: string
     existing?: string[]
   }): Promise<ResearchResult & { costUsd: number }>
+  /** phrases with alternatives for My synonyms, to review before adding */
+  aiPhrases(req: {
+    requestId: string
+    projectId: number
+    topic?: string
+    count: 25 | 50 | 100
+    existing?: string[]
+  }): Promise<{ phrases: PhraseIdea[]; costUsd: number }>
   aiReview(req: {
     requestId: string
     projectId: number
@@ -361,6 +380,7 @@ const names = {
   saveCustomSynonyms: 0,
   deleteCustomSynonyms: 0,
   clearCustomSynonyms: 0,
+  addCustomSynonymsMany: 0,
   importCustomSynonymsDialog: 0,
   exportCustomSynonymsDialog: 0,
   openArticleDialog: 0,
@@ -411,6 +431,7 @@ const names = {
   aiDraft: 0,
   aiMeta: 0,
   aiResearch: 0,
+  aiPhrases: 0,
   aiReview: 0,
   aiCancel: 0,
   bulkStart: 0,

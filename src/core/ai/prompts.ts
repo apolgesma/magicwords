@@ -362,6 +362,41 @@ export function researchPrompt(opts: {
   }
 }
 
+// ---------------------------------------------------------------------- phrase generation
+
+export const PHRASE_COUNTS = [25, 50, 100] as const
+
+/** Phrases with alternatives for My synonyms: each one must fit anywhere the phrase does. */
+export function phrasesPrompt(opts: {
+  topic?: string
+  count: number
+  existing?: string[]
+}): PromptSpec {
+  const existing = (opts.existing ?? []).filter(Boolean).slice(0, 200)
+  const topic = opts.topic?.trim()
+  return {
+    task: 'phrases',
+    tier: 'quality',
+    system: [
+      'TASK: phrases',
+      'You build a phrase list for an article-spinning tool. Each entry is a common multi-word phrase (2 to 5 words) that appears in articles, with 2 to 5 alternatives.',
+      'Each alternative must be able to replace the phrase in ANY sentence without changing the meaning or breaking the grammar: same part of speech, same tense, same number. If it only works in some sentences, leave it out.',
+      'Prefer other multi-word phrases; single words only if they truly fit everywhere. Never repeat the phrase itself, never repeat an alternative.',
+      'Skip phrases whose meaning depends on context (for example "set up"). No slang, brand names, proper nouns or invented facts. Use lowercase unless a word is always capitalised.',
+      `Give exactly ${opts.count} entries, most useful first, in the language of the topic.`,
+      existing.length
+        ? `Do not include these phrases the user already has: ${existing.join(', ')}.`
+        : '',
+      'Reply with JSON only: {"phrases":[{"phrase":"in order to","alternatives":["so as to","to"]}]}'
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    user: topic ? `Topic: ${topic}` : 'Topic: general everyday article writing',
+    maxTokens: Math.min(32000, 3000 + opts.count * 80),
+    effort: 'low'
+  }
+}
+
 // ------------------------------------------------------------------------ AI-search review
 
 export function reviewPrompt(opts: { article: string; keyword?: string }): PromptSpec {

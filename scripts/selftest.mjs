@@ -32,6 +32,7 @@ const EXPECTED_TASKS = [
   'draft',
   'meta',
   'research',
+  'phrases',
   'review'
 ]
 

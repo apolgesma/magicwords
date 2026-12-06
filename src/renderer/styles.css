@@ -1764,3 +1764,30 @@ table.facts td {
 .provider-key p {
   margin: 4px 0;
 }
+
+/* My synonyms: AI phrase generation */
+.ai-phrases {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent-soft) 45%, transparent);
+}
+.ai-phrases-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ai-phrases-head h4 {
+  margin: 0;
+}
+.ai-phrase-list {
+  max-height: 260px;
+  margin: 6px 0;
+}
+.ai-phrase-row {
+  cursor: pointer;
+}
+.ai-phrase-row strong {
+  flex: none;
+}

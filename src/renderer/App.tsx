@@ -68,6 +68,7 @@ import { FORMATS, type ArticleFormat } from '../core/formats'
 import { BulkDialog } from './dialogs/BulkDialog'
 import { ChecksSettingsDialog } from './dialogs/ChecksSettingsDialog'
 import { QualityPanel } from './components/QualityPanel'
+import { AiPhrasePanel } from './components/AiPhrasePanel'
 import { ResearchDialog } from './dialogs/ResearchDialog'
 import { SchemaDialog } from './dialogs/SchemaDialog'
 import { TemplateDialog } from './dialogs/TemplateDialog'
@@ -1251,7 +1252,9 @@ export function App(): ReactElement {
       toolbarBtn('AI edit').click()
       await until(
         'settings opened for a missing key',
-        () => modalHas('AI settings') && modalHas('Add an API key for your chosen AI model to use AI edit')
+        () =>
+          modalHas('AI settings') &&
+          modalHas('Add an API key for your chosen AI model to use AI edit')
       )
       steps.noKeyPrompt = true
 
@@ -1459,6 +1462,40 @@ export function App(): ReactElement {
         )
       )
         throw new Error('the idea was not saved as a keyword')
+      await closeModal()
+
+      // 8b. My synonyms: generate phrases with AI, untick one, add the rest
+      toolbarBtn('My synonyms').click()
+      await until(
+        'synonyms dialog',
+        () => modalHas('My synonyms') && modalBtn('✨ Generate with AI')
+      )
+      modalBtn('✨ Generate with AI').click()
+      await until('phrase panel', () => modalBtn('Generate'))
+      setInput(
+        document.querySelector('input[aria-label="Topic"]') as HTMLInputElement,
+        'home improvement'
+      )
+      await wait(50)
+      modalBtn('Generate').click()
+      await until('phrases listed', () => document.querySelectorAll('.ai-phrase-row').length >= 3)
+      const phraseRows = [...document.querySelectorAll<HTMLLabelElement>('.ai-phrase-row')]
+      const dropped = phraseRows[1]?.querySelector('strong')?.textContent ?? ''
+      ;(phraseRows[1]?.querySelector('input') as HTMLInputElement).click()
+      const addBtn = await until('add button', () =>
+        [...document.querySelectorAll<HTMLButtonElement>('.modal button')].find((b) =>
+          /^Add \d+ to My synonyms$/.test(b.textContent ?? '')
+        )
+      )
+      steps.phrasesAddLabel = addBtn.textContent
+      addBtn.click()
+      await until('phrases added', () => modalHas('Added '))
+      const savedPhrases = (await window.mw.searchCustomSynonyms('', 500, 0)).items
+      steps.phrasesSaved = savedPhrases.length
+      if (!savedPhrases.some((t) => t.phrase === 'in order to'))
+        throw new Error('the generated phrases were not saved')
+      if (savedPhrases.some((t) => t.phrase === dropped))
+        throw new Error('an unticked phrase was saved')
       await closeModal()
 
       // 9. Claude's review: show it, then apply a rewrite
@@ -2249,7 +2286,9 @@ export function App(): ReactElement {
     error: aiSyn.word === target?.word ? aiSyn.error : null,
     onAsk: askAiSynonyms,
     onSettings: () =>
-      openAiSettings('Add an API key for your chosen AI model to get suggestions that fit the sentence.')
+      openAiSettings(
+        'Add an API key for your chosen AI model to get suggestions that fit the sentence.'
+      )
   }
 
   // Claude's review of the article for AI-search readiness
@@ -2554,7 +2593,9 @@ export function App(): ReactElement {
                   onShow={showFinding}
                   onApply={applyFinding}
                   onSettings={() =>
-                    openAiSettings('Add an API key for your chosen AI model to have it review the article.')
+                    openAiSettings(
+                      'Add an API key for your chosen AI model to have it review the article.'
+                    )
                   }
                 />
               }
@@ -2698,6 +2739,22 @@ export function App(): ReactElement {
           keyLabel="Word"
           valueLabel="Synonyms"
           api={synonymApi}
+          extra={{
+            label: '✨ Generate with AI',
+            render: (added, close) => (
+              <AiPhrasePanel
+                projectId={projectId}
+                status={aiStatus}
+                existing={async () =>
+                  (await window.mw.searchCustomSynonyms('', 200, 0)).items.map((t) => t.phrase)
+                }
+                onSettings={() => openAiSettings()}
+                onSpent={refreshAi}
+                onAdded={added}
+                onClose={close}
+              />
+            )
+          }}
           onClose={closeDialog}
         />
       )}
@@ -2734,13 +2791,7 @@ export function App(): ReactElement {
           status={aiStatus}
           onApply={(from, to, result) => {
             if (
-              applyAiReplace(
-                from,
-                to,
-                aiScope.text,
-                result,
-                'Rewritten by AI. Undo with Ctrl+Z.'
-              )
+              applyAiReplace(from, to, aiScope.text, result, 'Rewritten by AI. Undo with Ctrl+Z.')
             )
               closeDialog()
           }}

@@ -806,6 +806,15 @@ export class Library {
     this.db.prepare('DELETE FROM custom_synonyms').run()
   }
 
+  /** Add many entries in one transaction, merging with what is already there. */
+  addCustomSynonymsMany(items: Array<{ phrase: string; alternatives: string[] }>): ImportReport {
+    const report: ImportReport = { added: 0, updated: 0, skipped: 0 }
+    this.db.transaction(() => {
+      for (const t of items) report[this.addCustomSynonyms(t.phrase, t.alternatives)]++
+    })()
+    return report
+  }
+
   importCustomSynonyms(content: string): ImportReport {
     const parsed = parseMarTokens(content)
     const report: ImportReport = { added: 0, updated: 0, skipped: parsed.skipped }

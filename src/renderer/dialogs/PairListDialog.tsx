@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import type { ImportReport, Page, Token } from '../../shared/api'
 import { Modal } from '../components/Modal'
 
@@ -19,6 +19,14 @@ interface Props {
   keyLabel: string
   valueLabel: string
   api: PairListApi
+  /**
+   * An extra panel opened from a button next to Add (My synonyms uses it for AI phrases).
+   * It gets `added` to call after saving, with a message to show, and `close`.
+   */
+  extra?: {
+    label: string
+    render(added: (message: string) => void, close: () => void): ReactNode
+  }
   onClose(): void
 }
 
@@ -35,8 +43,10 @@ export function PairListDialog({
   keyLabel,
   valueLabel,
   api,
+  extra,
   onClose
 }: Props): ReactElement {
+  const [extraOpen, setExtraOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
   const [offset, setOffset] = useState(0)
@@ -153,7 +163,22 @@ export function PairListDialog({
           aria-label="Search"
         />
         <button onClick={() => setDraft({ key: '', values: '', isNew: true })}>Add…</button>
+        {extra && (
+          <button className={extraOpen ? 'on' : ''} onClick={() => setExtraOpen(!extraOpen)}>
+            {extra.label}
+          </button>
+        )}
       </div>
+
+      {extra &&
+        extraOpen &&
+        extra.render(
+          (message) => {
+            flash(message)
+            void load()
+          },
+          () => setExtraOpen(false)
+        )}
 
       {draft && (
         <div className="editor-box">

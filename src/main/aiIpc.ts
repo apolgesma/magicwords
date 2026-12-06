@@ -10,6 +10,7 @@ import { KeyError } from './ai/vault'
 import { int, obj, oneOf, str, strList } from './validate'
 import { isArticleFormat, type ArticleFormat } from '../core/formats'
 import { AI_PROVIDERS, PROVIDERS, type AiProvider } from '../core/ai/models'
+import { PHRASE_COUNTS } from '../core/ai/prompts'
 
 const aiProvider = (v: unknown): AiProvider => oneOf(v, 'provider', AI_PROVIDERS)
 
@@ -47,6 +48,7 @@ type AiKey =
   | 'aiDraft'
   | 'aiMeta'
   | 'aiResearch'
+  | 'aiPhrases'
   | 'aiReview'
   | 'aiCancel'
   | 'bulkStart'
@@ -286,6 +288,20 @@ export function aiHandlers(ai: AiService, defaultProject: () => number): AiHandl
       return coded(
         ai.run(requestId(o.requestId), project(o.projectId), (opts) =>
           ai.tasks.researchKeywords(input, opts)
+        )
+      )
+    },
+
+    aiPhrases: async (req) => {
+      const o = obj(req, 'request')
+      const input = {
+        topic: typeof o.topic === 'string' ? o.topic.trim().slice(0, 200) : undefined,
+        count: Number(oneOf(String(o.count), 'count', PHRASE_COUNTS.map(String))),
+        existing: o.existing === undefined ? [] : strList(o.existing, 'existing', 200, 120)
+      }
+      return coded(
+        ai.run(requestId(o.requestId), project(o.projectId), (opts) =>
+          ai.tasks.generatePhrases(input, opts)
         )
       )
     },

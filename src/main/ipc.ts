@@ -173,6 +173,19 @@ export function registerIpc(
       s.library.clearCustomSynonyms()
       s.customSynonymsChanged()
     },
+    addCustomSynonymsMany: async (items) => {
+      if (!Array.isArray(items) || items.length > 1000) throw new Error('items is invalid')
+      const clean = items.map((it) => {
+        const o = obj(it, 'item')
+        return {
+          phrase: str(o.phrase, 'phrase', 500),
+          alternatives: strList(o.alternatives, 'alternatives', 50, 500)
+        }
+      })
+      const report = s.library.addCustomSynonymsMany(clean)
+      s.customSynonymsChanged()
+      return report
+    },
     importCustomSynonymsDialog: async () => {
       const path = await openOne('Synonym files', ['txt'])
       if (!path) return null

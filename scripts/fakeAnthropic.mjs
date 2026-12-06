@@ -141,6 +141,14 @@ function fakeAnswer(task, system, user) {
         ]
       })
     }
+    case 'phrases':
+      return JSON.stringify({
+        phrases: [
+          { phrase: 'in order to', alternatives: ['so as to', 'to'] },
+          { phrase: 'a lot of', alternatives: ['many', 'plenty of'] },
+          { phrase: 'take care of', alternatives: ['look after', 'care for'] }
+        ]
+      })
     case 'research': {
       const seed = between(user, 'Seed keyword:', '\n') || 'topic'
       return JSON.stringify({

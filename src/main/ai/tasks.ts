@@ -8,6 +8,7 @@ import {
   extractTagged,
   parseMeta,
   parseOutline,
+  parsePhrases,
   parseResearch,
   parseReview,
   parseSpinItems,
@@ -16,6 +17,7 @@ import {
   type FaqEntry,
   type MetaResult,
   type OutlineSection,
+  type PhraseIdea,
   type ResearchResult,
   type ReviewResult
 } from '../../core/ai/parse'
@@ -25,6 +27,7 @@ import {
   editPrompt,
   metaPrompt,
   outlinePrompt,
+  phrasesPrompt,
   pingPrompt,
   researchPrompt,
   reviewPrompt,
@@ -291,6 +294,15 @@ export class AiTasks {
     const spend = new Spend()
     const r = await runParsed(this.runner, researchPrompt(input), parseResearch, opts, spend)
     return { ...r, costUsd: spend.total }
+  }
+
+  async generatePhrases(
+    input: { topic?: string; count: number; existing?: string[] },
+    opts: TaskOptions = {}
+  ): Promise<{ phrases: PhraseIdea[] } & Costed> {
+    const spend = new Spend()
+    const phrases = await runParsed(this.runner, phrasesPrompt(input), parsePhrases, opts, spend)
+    return { phrases, costUsd: spend.total }
   }
 
   async reviewForAiSearch(
