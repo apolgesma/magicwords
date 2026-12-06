@@ -261,6 +261,13 @@ button.tb.primary {
   background: var(--accent);
   color: var(--accent-text);
 }
+/* blue buttons stay blue on hover (just a little brighter), so their text stays readable */
+button.tb.primary:hover:not(:disabled),
+.syn-chip.on:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-text);
+  filter: brightness(1.12);
+}
 .tb .ico {
   font-size: 13px;
   min-width: 1.2em;

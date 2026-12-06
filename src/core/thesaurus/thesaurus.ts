@@ -106,7 +106,9 @@ export class Thesaurus {
       id: raw.id,
       source: raw.source,
       pos: raw.pos,
-      gloss: raw.gloss,
+      // Moby has no definitions: say where the words come from, and that they are looser
+      gloss:
+        raw.gloss || (raw.source === 'moby' ? 'More words (Moby Thesaurus, looser matches)' : ''),
       lemma: cand.lemma,
       synonyms: out
     }
