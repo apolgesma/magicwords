@@ -43,19 +43,33 @@ npm run dev               # run the app with hot reload
 
 Spin syntax: `{big|large|huge}`, nested `{a|{b|c}}`, and `\{`, `\}`, `\|`, `\\` for literal characters.
 
-## AI features (Claude)
+## AI features (Claude, ChatGPT or Gemini)
 
-Open **AI settings** in the toolbar and paste your own Anthropic API key. It is stored encrypted by your operating system and is never shown again. Set a monthly spending limit there; the app refuses requests that would go over it and shows what each task cost.
+MagicWords works with three AI companies. You use your own API key and your own account with each one, and only need a key for the companies whose models you pick.
+
+| Company   | Models                                                                       | Get a key                                                            |
+| --------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Anthropic | Claude Haiku 5.5, Sonnet 5.5, Opus 5.5, Fable 5.2                            | [console.anthropic.com](https://console.anthropic.com/settings/keys) |
+| OpenAI    | GPT-6 Luna, GPT-6.1 Terra, GPT-6.2 Sol, GPT-6.2 Astra, older GPT-6/5.x, pro  | [platform.openai.com](https://platform.openai.com/api-keys)          |
+| Google    | Gemini 4 Carbon, Neon, Hydrogen, 3.8/3.6 Flash, 3.5/3.1 Flash-Lite, previews | [aistudio.google.com](https://aistudio.google.com/apikey)            |
+
+Open **AI settings** in the toolbar:
+
+- **API keys:** paste each key in its company's box and press **Test the key**. Keys are stored encrypted by your operating system and are never shown again. A key can also come from `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`.
+- **Models:** pick one model for writing and editing and one for quick jobs (titles, synonyms, ideas). They can come from different companies, for example GPT-6 Luna for quick jobs and Claude Sonnet 5.5 for writing.
+- **Monthly spending limit:** covers all three companies together. The app refuses requests that would go over it and shows what each task cost.
+
+Prices for every model are in [src/core/ai/models.ts](src/core/ai/models.ts), dated by `PRICES_AS_OF`; check each company's pricing page for changes.
 
 | Tool        | What it does                                                                                       |
 | ----------- | -------------------------------------------------------------------------------------------------- |
 | AI edit     | Rewrites the selected text (paraphrase, simplify, expand...) and shows the changes before applying |
-| AI spin     | Claude suggests alternatives; you tick the ones you want. Protected words are never touched        |
+| AI spin     | The AI suggests alternatives; you tick the ones you want. Protected words are never touched        |
 | New article | Brief, titles, outline, drafting and meta description, with a cost estimate first                  |
 | Research    | Keyword ideas, intent and questions to add to the project                                          |
 | Bulk        | Up to 50 articles per run, with free checks and a cost estimate; paid checks are off               |
 
-`npm run selftest` runs these against a local stand-in for the Anthropic service (`scripts/fakeAnthropic.mjs`), so no key is needed and nothing is spent.
+`npm run selftest` runs these against a local stand-in for the Anthropic service (`scripts/fakeAnthropic.mjs`), so no key is needed and nothing is spent. The OpenAI and Gemini connections are covered by unit tests with a fake service (`tests/ai-providers.test.ts`).
 
 ## Paid checks (plagiarism and AI detection)
 
