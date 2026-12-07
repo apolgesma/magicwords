@@ -44,11 +44,13 @@ describe('app settings', () => {
       saveAppSettings(store, { theme: 'purple', editorFontSize: 99, exportFormat: 'pdf' })
     ).toEqual({ ...d, theme: 'dark' })
     expect(saveAppSettings(store, { editorFontSize: 18 }).editorFontSize).toBe(18)
-    expect(saveAppSettings(store, { exportFormat: 'spintags' }).exportFormat).toBe('spintags')
+    expect(saveAppSettings(store, { exportFormat: 'md' }).exportFormat).toBe('md')
+    // the [spin] tags export is gone: a saved choice of it falls back to the default
+    expect(saveAppSettings(store, { exportFormat: 'spintags' }).exportFormat).toBe('md')
     expect(loadAppSettings(store)).toEqual({
       theme: 'dark',
       editorFontSize: 18,
-      exportFormat: 'spintags'
+      exportFormat: 'md'
     })
   })
 

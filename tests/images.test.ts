@@ -31,9 +31,6 @@ import { parseImagePrompt } from '../src/core/ai/parse'
 import { imagePromptPrompt } from '../src/core/ai/prompts'
 import { parseDocument, safeImageSrc } from '../src/core/export/document'
 import { renderBodyHtml } from '../src/core/export/render'
-import { addressRanges } from '../src/core/text/markdown'
-import { scanSpinnable } from '../src/core/spintax/spinnable'
-import { TokenMatcher } from '../src/core/tokens/matcher'
 import { AiError } from '../src/main/ai/errors'
 import { KeyVault, type CryptoLike } from '../src/main/ai/vault'
 import type { AiUsageEvent } from '../src/main/db/library'
@@ -198,7 +195,7 @@ describe('reading pictures', () => {
 // ------------------------------------------------------------------- Markdown
 
 describe('image Markdown', () => {
-  it('writes an image that cannot break its brackets or the spins', () => {
+  it('writes an image that cannot break its brackets', () => {
     expect(cleanAlt('a [big] {cup|mug}\nof tea')).toBe('a big cup mug of tea')
     expect(imageMarkdown('Tea', 'file:///C:/My Pictures/tea (1).jpg')).toBe(
       '![Tea](file:///C:/My%20Pictures/tea%20%281%29.jpg)'
@@ -214,12 +211,6 @@ describe('image Markdown', () => {
     expect(insertBlock('Only line', 9, 'B').text).toBe('Only line\n\nB\n')
     expect(insertBlock('A\n\n\n\nB', 3, 'X').text).toBe('A\n\nX\n\nB')
     expect(insertBlock('', 0, 'X').text).toBe('X\n')
-  })
-
-  it('never lands inside a spin group that spans lines', () => {
-    const text = 'Start {one\nline|two} end.\n\nNext.'
-    const r = insertBlock(text, 3, 'IMG')
-    expect(r.text).toBe('Start {one\nline|two}\n\nIMG\n\n end.\n\nNext.')
   })
 
   it('finds and changes image addresses', () => {
@@ -242,7 +233,7 @@ describe('image Markdown', () => {
 })
 
 describe('what the picture is about', () => {
-  const ARTICLE = `# Brew Herbal Tea\n\n## Pick your herbs\n\nChamomile and {mint|peppermint} make a calm, fresh cup that suits the evening well.\n\n![x](y.jpg)\n\nLast part.`
+  const ARTICLE = `# Brew Herbal Tea\n\n## Pick your herbs\n\nChamomile and mint make a calm, fresh cup that suits the evening well.\n\n![x](y.jpg)\n\nLast part.`
 
   it('takes the paragraph at the cursor, the title and the section heading', () => {
     const at = ARTICLE.indexOf('Chamomile') + 3
@@ -259,33 +250,6 @@ describe('what the picture is about', () => {
       'herbal tea'
     )
     expect(searchWords('**Best** teas: a [guide](x) for 2026!')).toBe('Best teas a guide for')
-  })
-})
-
-describe('spinning leaves addresses alone', () => {
-  const text =
-    'A photo here: ![a photo](https://images.example/photo-of-tea.jpg) and [tea](https://x.example/tea)'
-
-  it('finds link and image targets', () => {
-    const ranges = addressRanges(text)
-    expect(ranges.map(([a, b]) => text.slice(a, b))).toContain(
-      'https://images.example/photo-of-tea.jpg'
-    )
-  })
-
-  it('Fast spin does not highlight words in an address', () => {
-    const found = scanSpinnable(text, (w) => ['photo', 'tea'].includes(w)).map((r) =>
-      text.slice(r.start, r.end)
-    )
-    // "photo" in the text and the alt text, "tea" as link text; never inside the addresses
-    expect(found).toEqual(['photo', 'photo', 'tea'])
-  })
-
-  it('Apply tokens does not change an address', () => {
-    const m = new TokenMatcher([{ phrase: 'photo', alternatives: ['picture'] }])
-    const out = m.apply(text).text
-    expect(out).toContain('(https://images.example/photo-of-tea.jpg)')
-    expect(out).toContain('A {photo|picture} here')
   })
 })
 

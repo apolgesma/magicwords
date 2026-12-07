@@ -1,7 +1,6 @@
 import { FORMATS, type ArticleFormat } from '../formats'
 import { estimateTokens } from './estimate'
 import type { OutlineSection } from './parse'
-import { wordList } from '../text/readability'
 
 /**
  * Everything MagicWords asks Claude to do. Each builder returns a request description; the
@@ -119,50 +118,6 @@ export function editPrompt(opts: {
       .join('\n'),
     user: `<text>\n${opts.text}\n</text>`,
     maxTokens: Math.min(32000, estimateTokens(opts.text) * 3 + 4000),
-    effort: 'low'
-  }
-}
-
-// -------------------------------------------------------------------------------- AI spin
-
-export type SpinStrength = 'light' | 'medium' | 'heavy'
-
-export const STRENGTH_LABELS: Record<SpinStrength, string> = {
-  light: 'Light: about one spin per two sentences',
-  medium: 'Medium: about one spin per sentence',
-  heavy: 'Heavy: up to two spins per sentence'
-}
-
-const STRENGTH_GUIDE: Record<SpinStrength, string> = {
-  light: 'Aim for about one phrase for every two sentences.',
-  medium: 'Aim for about one phrase per sentence.',
-  heavy: 'Aim for up to two phrases per sentence where the wording allows it.'
-}
-
-export function spinPrompt(opts: {
-  text: string
-  strength: SpinStrength
-  protectedPhrases?: string[]
-}): PromptSpec {
-  return {
-    task: 'spin',
-    tier: 'quality',
-    system: [
-      'TASK: spin',
-      'You help a writer create variations of an article. Pick phrases from the text and give 2 to 4 alternatives for each, which mean the same and fit the surrounding grammar exactly. ' +
-        STRENGTH_GUIDE[opts.strength],
-      'Rules:',
-      '- "original" must be copied EXACTLY, character for character, from the text: 1 to 8 words from a single sentence.',
-      '- Mix single words and short phrases. Avoid proper nouns, numbers, dates, quotations, code, links and headings.',
-      '- Alternatives must be natural, in the same tense and number, and must not change any fact.',
-      '- Never pick overlapping phrases, and never pick the same phrase twice.',
-      protectedRule(opts.protectedPhrases ?? []),
-      'Reply with JSON only: {"spins":[{"original":"...","alternatives":["...","..."]}]}'
-    ]
-      .filter(Boolean)
-      .join('\n'),
-    user: `<text>\n${opts.text}\n</text>`,
-    maxTokens: Math.min(32000, 4000 + wordList(opts.text).length * 4),
     effort: 'low'
   }
 }
@@ -359,41 +314,6 @@ export function researchPrompt(opts: {
     user: `Seed keyword: ${opts.seed}${opts.audience ? `\nAudience: ${opts.audience}` : ''}`,
     maxTokens: 8000,
     effort: 'medium'
-  }
-}
-
-// ---------------------------------------------------------------------- phrase generation
-
-export const PHRASE_COUNTS = [25, 50, 100] as const
-
-/** Phrases with alternatives for My synonyms: each one must fit anywhere the phrase does. */
-export function phrasesPrompt(opts: {
-  topic?: string
-  count: number
-  existing?: string[]
-}): PromptSpec {
-  const existing = (opts.existing ?? []).filter(Boolean).slice(0, 200)
-  const topic = opts.topic?.trim()
-  return {
-    task: 'phrases',
-    tier: 'quality',
-    system: [
-      'TASK: phrases',
-      'You build a phrase list for an article-spinning tool. Each entry is a common multi-word phrase (2 to 5 words) that appears in articles, with 2 to 5 alternatives.',
-      'Each alternative must be able to replace the phrase in ANY sentence without changing the meaning or breaking the grammar: same part of speech, same tense, same number. If it only works in some sentences, leave it out.',
-      'Prefer other multi-word phrases; single words only if they truly fit everywhere. Never repeat the phrase itself, never repeat an alternative.',
-      'Skip phrases whose meaning depends on context (for example "set up"). No slang, brand names, proper nouns or invented facts. Use lowercase unless a word is always capitalised.',
-      `Give exactly ${opts.count} entries, most useful first, in the language of the topic.`,
-      existing.length
-        ? `Do not include these phrases the user already has: ${existing.join(', ')}.`
-        : '',
-      'Reply with JSON only: {"phrases":[{"phrase":"in order to","alternatives":["so as to","to"]}]}'
-    ]
-      .filter(Boolean)
-      .join('\n'),
-    user: topic ? `Topic: ${topic}` : 'Topic: general everyday article writing',
-    maxTokens: Math.min(32000, 3000 + opts.count * 80),
-    effort: 'low'
   }
 }
 

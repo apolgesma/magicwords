@@ -1,19 +1,12 @@
 import { useState, type ReactElement } from 'react'
-import type { KeywordStat, KeywordSurvival } from '../../core/seo/keywords'
+import type { KeywordStat } from '../../core/seo/keywords'
 import type { KeywordInput } from '../../core/seo/types'
-
-export type CheckMode = 'original' | 'sample'
 
 interface Props {
   keywords: KeywordInput
   stats: KeywordStat[]
-  survival: KeywordSurvival[]
-  hasSpins: boolean
   words: number
-  mode: CheckMode
   highlight: boolean
-  onMode(m: CheckMode): void
-  onReroll(): void
   onHighlight(on: boolean): void
   onSetMain(keyword: string): void
   onAddSecondary(keyword: string): void
@@ -22,37 +15,6 @@ interface Props {
 
 const STATUS_LABEL = { missing: 'Not used', low: 'Too few', ok: 'Good', high: 'Too many' } as const
 const tick = (ok: boolean | null): string => (ok === null ? '–' : ok ? '✓' : '✕')
-
-export function ModeSwitch({
-  mode,
-  onMode,
-  onReroll
-}: {
-  mode: CheckMode
-  onMode(m: CheckMode): void
-  onReroll(): void
-}): ReactElement {
-  return (
-    <div className="mode-switch">
-      <label>
-        Check the
-        <select
-          value={mode}
-          onChange={(e) => onMode(e.target.value as CheckMode)}
-          aria-label="What to check"
-        >
-          <option value="original">original wording</option>
-          <option value="sample">a sample version</option>
-        </select>
-      </label>
-      {mode === 'sample' && (
-        <button onClick={onReroll} title="Pick a different random version">
-          New sample
-        </button>
-      )}
-    </div>
-  )
-}
 
 export function KeywordsPanel(p: Props): ReactElement {
   const [main, setMain] = useState(p.keywords.main)
@@ -63,8 +25,6 @@ export function KeywordsPanel(p: Props): ReactElement {
     setMainFor(p.keywords.main)
     setMain(p.keywords.main)
   }
-  const survivalOf = (k: string): number | undefined =>
-    p.survival.find((s) => s.keyword === k)?.percent
 
   const addSecondary = (): void => {
     const k = secondary.trim()
@@ -75,8 +35,6 @@ export function KeywordsPanel(p: Props): ReactElement {
 
   return (
     <div className="keywords-panel">
-      <ModeSwitch mode={p.mode} onMode={p.onMode} onReroll={p.onReroll} />
-
       <label className="field">
         Main keyword
         <div className="row">
@@ -160,7 +118,6 @@ export function KeywordsPanel(p: Props): ReactElement {
       )}
 
       {p.stats.map((k) => {
-        const kept = survivalOf(k.keyword)
         return (
           <section key={k.keyword} className={`kw-card ${k.status}`}>
             <div className="kw-head">
@@ -200,15 +157,6 @@ export function KeywordsPanel(p: Props): ReactElement {
                 </li>
               )}
             </ul>
-            {p.hasSpins && kept !== undefined && (
-              <div
-                className={`survival ${kept < 100 ? 'warn' : ''}`}
-                title="Share of 300 random versions that still contain this keyword"
-              >
-                Kept in {kept}% of versions
-                {kept < 100 && ' — protect it or keep it out of spins'}
-              </div>
-            )}
           </section>
         )
       })}

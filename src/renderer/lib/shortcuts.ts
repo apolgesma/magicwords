@@ -9,21 +9,14 @@ export const SHORTCUTS: Array<{ group: string; items: Shortcut[] }> = [
     group: 'Files',
     items: [
       { keys: 'Ctrl+O', what: 'Open an article (.txt .docx .doc .rtf .md)' },
-      { keys: 'Ctrl+S', what: 'Save the spintax as a text file' },
+      { keys: 'Ctrl+S', what: 'Save the article as a text file' },
       { keys: 'Ctrl+Shift+S', what: 'Save to the library (the current project)' },
-      { keys: 'Ctrl+E', what: 'Export as Word, web page, Markdown, plain text or [spin] tags' }
+      { keys: 'Ctrl+E', what: 'Export as Word, web page, Markdown or plain text' }
     ]
   },
   {
-    group: 'Spinning',
-    items: [
-      { keys: 'Ctrl+Shift+F', what: 'Fast spin on or off' },
-      { keys: 'Tab / Shift+Tab', what: 'Next / previous word that can be spun (Fast spin on)' },
-      { keys: 'F1', what: 'Spin window for the selected word' },
-      { keys: 'Ctrl+R', what: 'Preview a rewritten version' },
-      { keys: 'Click', what: 'Remove a spin (Remove spins on)' },
-      { keys: 'Ctrl+Click', what: 'Remove only the clicked option (Remove spins on)' }
-    ]
+    group: 'Writing',
+    items: [{ keys: 'Ctrl+R', what: 'Rewrite the article with AI' }]
   },
   {
     group: 'Editing',

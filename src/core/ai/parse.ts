@@ -119,28 +119,6 @@ export function parseOutline(reply: string): OutlineSection[] {
   return sections.slice(0, 14)
 }
 
-// ------------------------------------------------------------------------ spin proposals
-
-export interface SpinItem {
-  original: string
-  alternatives: string[]
-}
-
-export function parseSpinItems(reply: string): SpinItem[] {
-  const raw = listFrom(extractJson(reply), 'spins')
-  if (!Array.isArray(raw)) throw new AiParseError('No spin suggestions came back.')
-  const items: SpinItem[] = []
-  for (const s of raw) {
-    if (typeof s !== 'object' || s === null) continue
-    const o = s as Record<string, unknown>
-    // keep the original exactly as given (it is matched against the article character for character)
-    const original = typeof o.original === 'string' ? o.original.trim() : ''
-    const alternatives = textList(o.alternatives, 6, 200)
-    if (original && alternatives.length > 0) items.push({ original, alternatives })
-  }
-  return items
-}
-
 // --------------------------------------------------------------------------- meta + FAQ
 
 export interface FaqEntry {
@@ -212,43 +190,6 @@ export function parseResearch(reply: string): ResearchResult {
     throw new AiParseError('No keyword ideas came back.')
   }
   return { groups: groups.slice(0, 10), questions, related }
-}
-
-// ------------------------------------------------------------------------------ phrases
-
-export interface PhraseIdea {
-  phrase: string
-  alternatives: string[]
-}
-
-/**
- * Phrases and their alternatives. Anything that would break spin syntax ({ } |), repeats the
- * phrase, or is too long to be a phrase is dropped, as are entries left with no alternatives.
- */
-export function parsePhrases(reply: string): PhraseIdea[] {
-  const o = obj(extractJson(reply), 'an object')
-  const out: PhraseIdea[] = []
-  const seen = new Set<string>()
-  const usable = (s: string): boolean =>
-    s.length > 0 && s.length <= 80 && !/[{}|\\\n]/.test(s) && s.split(' ').length <= 8
-  if (Array.isArray(o.phrases)) {
-    for (const e of o.phrases) {
-      if (typeof e !== 'object' || e === null) continue
-      const r = e as Record<string, unknown>
-      const phrase = text(r.phrase, 120)
-      const key = phrase.toLowerCase()
-      if (!usable(phrase) || seen.has(key)) continue
-      const alternatives = textList(r.alternatives, 8, 120)
-        .filter(usable)
-        .filter((a) => a.toLowerCase() !== key)
-      if (alternatives.length === 0) continue
-      seen.add(key)
-      out.push({ phrase, alternatives })
-      if (out.length >= 200) break
-    }
-  }
-  if (out.length === 0) throw new AiParseError('No usable phrases came back.')
-  return out
 }
 
 // ------------------------------------------------------------------------------- review

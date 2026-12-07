@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  analyzeKeywords,
-  countKeyword,
-  keywordForms,
-  keywordSurvival
-} from '../src/core/seo/keywords'
+import { analyzeKeywords, countKeyword, keywordForms } from '../src/core/seo/keywords'
 import { runSeoCheck } from '../src/core/seo/seoCheck'
 import { runGeoCheck } from '../src/core/seo/geoCheck'
 import { articleSchema, extractFaq, faqSchema, toJsonLdScript } from '../src/core/seo/schema'
@@ -69,19 +64,6 @@ describe('keywords', () => {
     expect(k?.placement.metaTitle).toBe(true)
     expect(k?.placement.metaDescription).toBe(false)
     expect(analyzeKeywords('x', kw('tea'))[0]?.placement.metaTitle).toBeNull()
-  })
-
-  it('reports how many spun versions keep a keyword', () => {
-    const r = keywordSurvival(
-      'Buy {red widgets|blue things} {now|today}',
-      ['red widgets', 'now'],
-      400,
-      1
-    )
-    expect(r[0]?.percent).toBeGreaterThan(35)
-    expect(r[0]?.percent).toBeLessThan(65)
-    expect(keywordSurvival('plain red widgets', ['red widgets'])[0]?.percent).toBe(100)
-    expect(keywordSurvival('x', [])).toEqual([])
   })
 })
 

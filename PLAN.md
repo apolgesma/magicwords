@@ -1,10 +1,10 @@
 # MagicWords — Final Build Plan
 
-_Last updated: 2026-12-05_
+_Last updated: 2026-12-08_
 
 ## Status
 
-**All six phases (steps 1-24) and Phase 7 (article formats): done, with the notes below.** 608 unit tests pass. The Windows
+**All six phases (steps 1-24), Phase 7 (article formats), pictures and Phase 8 (spinning removed): done, with the notes below.** 501 unit tests pass. The Windows
 installer (`release/MagicWords-Setup-0.1.0.exe`, 139 MB, unsigned) builds, and the packaged app
 passes a headless end-to-end self-test that drives the real UI: the editor, the AI scenario and
 the paid-check scenario against local stand-ins for Anthropic, Copyscape, Originality.ai and
@@ -29,11 +29,24 @@ relying on them.
 | `npm audit` reports issues only inside electron-builder's build-time tools (minimatch, tar). Nothing from them ships in the app; the suggested fix is a breaking downgrade, so it was not applied.                                                                                               |
 | State management is plain React state, not Zustand as the plan first said; it has not been needed yet.                                                                                                                                                                                           |
 | **Articles use Markdown conventions** (`# Title`, `## Heading`, `- list`, `[link](url)`, `![alt](url)`) so the SEO checks can read the structure. Page details (title tag, description, author, dates) are stored with a **library** article; a file opened from disk starts with empty details. |
-| The checks look at the **original wording** (first option of every spin) or **a random sample version**. "Show" (jump to the problem) only works in original mode.                                                                                                                               |
+| The checks look at the text exactly as it is in the editor, so "Show" always jumps to the right place.                                                                                                                                                                                           |
 | Keyword density = uses / words (the usual definition): ok 0.5-3%, "too many" above 3%, "stuffing" above 4.5%. Thresholds are rule-of-thumb values from common SEO guidance, tuned on two test articles; they are not Google rules.                                                               |
-| Mass rewrite and the keyword checks keep the protected words **and the main and secondary keywords** that occur in the article, as exact phrases (a version that only has a plural form would be rejected).                                                                                      |
-| The local uniqueness check compares only texts it is given (the original, the other versions, the project's saved articles). It cannot see the web: that is the paid plagiarism check in Phase 5.                                                                                                |
+| AI rewrites keep the **Keep exact** words (formerly "protected words") as exact phrases: a rewrite that drops one is sent back once with the reason, then refused.                                                                                                                               |
+| The local uniqueness check compares only texts it is given (the original, the project's saved articles, the other articles of a bulk run). It cannot see the web: that is the paid plagiarism check in Phase 5.                                                                                  |
 | Syllable counts and passive-voice detection are heuristics: close, not exact. The AI-search tab is labelled as good practice, not a guarantee of being cited.                                                                                                                                    |
+
+### Phase 8 results: writing and rewriting, spinning removed (2026-12-08)
+
+MagicWords is now a tool for writing and rewriting articles, whether the AI wrote them or they were pasted in. Spinning was removed. **The spin features described in the Phase 1-4 sections below no longer exist**; those sections are kept as a record of what was built.
+
+| Part            | What changed                                                                                                                                                                                                                                                                                                                                    |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rewrite article | New (`Ctrl+R`, toolbar, or AI edit with nothing selected). The AI rewrites the whole article in parts of about 500 words; each part has its diff and a "Use this part" box, the dialog shows how much of the wording is new, and a part that fails keeps its original text and says why (`src/core/ai/rewrite.ts`, `ArticleRewriteDialog.tsx`). |
+| Versions        | Library articles keep up to 30 versions. Rewrite article saves "Before AI rewrite"; **Keep now** saves the current text; a version can be opened or deleted from the library panel.                                                                                                                                                             |
+| Removed         | Spin colouring, Fast spin, F1 popup, Remove spins, Replace all, Rewrite preview, Mass rewrite, Combine articles, CSV templates, Tokens, My synonyms, AI spin, AI phrases, `[spin]` export, sample-version checks and keyword survival. Code: `src/core/spintax`, `src/core/tokens`, `src/main/massRewrite.ts`, `src/core/ai/spinPlan.ts`.       |
+| Kept, changed   | The Synonyms tab replaces the word in place (click a synonym). Protected words are now called **Keep exact**. The format templates are plain text, with a writing tip instead of a spinning tip. The Local page format stays.                                                                                                                   |
+| Old data        | `src/core/text/legacySpintax.ts` turns `{a                                                                                                                                                                                                                                                                                                      | b}`into its first option. Opened files and pasted text are flattened as they come in; library articles are flattened once at startup (setting`spintax_flattened`) and keep the spun text as a version. The `tokens`and`custom_synonyms` tables stay in the database, unused. |
+| Not done        | The tutorial video (built 2026-12-07) still shows spinning and would need a new cut.                                                                                                                                                                                                                                                            |
 
 ### Phase 7 results: article formats (added 2026-12-05)
 
@@ -136,7 +149,7 @@ Not done: the format is stored only with **library** articles, not in .txt files
 | 13   | **SEO tab**: 0-100 score and about 20 checks (title and description length, H1, heading order, keyword placement and density, length, readability, sentence and paragraph length, passive voice, overused words, links, image alt text, leftover placeholders), each with a fix hint and a "show" button; **Page details** form with a search-result preview |
 | 14   | **AI search tab**: 0-100 score for direct opening, question headings, FAQ, definition, lists/tables, sourced statistics, author and date, self-contained paragraphs, descriptive headings; **Article** and **FAQPage** JSON-LD to copy or save                                                                                                               |
 
-MagicWords is a cross-platform desktop app (Windows, macOS, Linux) for spinning, rewriting and creating articles. It matches the features of Magic Article Rewriter (MAR) and adds keyword tools, AI writing with Claude, SEO and AI-search checks, plagiarism checks and AI detection.
+MagicWords is a cross-platform desktop app (Windows, macOS, Linux) for writing and rewriting articles, whether an AI wrote them or they were pasted in. It started as a rebuild of Magic Article Rewriter (MAR) with keyword tools, AI writing with Claude, SEO and AI-search checks, plagiarism checks and AI detection added; spinning was removed in Phase 8.
 
 ---
 
@@ -299,7 +312,7 @@ Each step ends with tests passing and a working build.
 - Licensing (Lemon Squeezy / Keygen / Gumroad), code signing (Apple Developer + Windows certificate)
 - Thesaurus and spell check in more languages
 
-### Tutorial video (planned, not built)
+### Tutorial video (built 2026-12-07; it shows spinning and needs a new cut)
 
 A step-by-step video of MagicWords from start to finish, narrated by a female voice. It will be made with HyperFrames (HTML rendered to video).
 
@@ -337,16 +350,16 @@ A step-by-step video of MagicWords from start to finish, narrated by a female vo
 | Originality.ai     | Plagiarism + AI detection   | Credits, 1 credit = 100 words                        | Optional             |
 | GPTZero            | AI detection (+ plagiarism) | Separate API plan                                    | Optional             |
 
-Without any keys, the whole spinner, the editor and all the free checks still work.
+Without any keys, the editor, the synonyms and all the free checks still work.
 
 ---
 
 ## 6. Quality and testing
 
-- Unit tests for everything in `core` (spintax, tokens, similarity, SEO/GEO rules, readability, templates).
+- Unit tests for everything in `core` (text, similarity, SEO/GEO rules, readability, formats, AI prompts and rewrite assembly).
 - External providers are mocked in tests, so tests never use real paid calls.
-- End-to-end smoke test per release: open an article, spin it, mass rewrite, run the quality report.
-- Performance targets: highlighting stays smooth on 10,000-word articles; mass rewrite of 1,000 versions takes under 5 seconds.
+- End-to-end smoke test per release: open an article, use synonyms, rewrite it with AI, export it, run the quality report.
+- Performance target: editing and the free checks stay smooth on 10,000-word articles.
 
 ---
 

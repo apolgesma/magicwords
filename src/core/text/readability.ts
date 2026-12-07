@@ -1,4 +1,12 @@
-import { STOP_WORDS } from '../spintax/spinnable'
+/** Words too common to count as an article's own vocabulary. */
+export const STOP_WORDS = new Set(
+  (
+    'a an the and or but nor so yet of to in on at by for with from as into onto over under up down out off ' +
+    'is are was were be been being am do does did have has had will would shall should can could may might must ' +
+    'it its this that these those there here he she they we you i me my your our their his her him them us ' +
+    'not no yes if then than too very also just only'
+  ).split(' ')
+)
 
 const WORD = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu
 

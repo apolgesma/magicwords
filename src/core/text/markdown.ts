@@ -207,19 +207,3 @@ export function readableText(s: Structure): string {
     .map((b) => b.text)
     .join('\n')
 }
-
-/**
- * Where the addresses are: the (target) of every link and image, and bare web addresses.
- * Spinning must never change a word inside one, or the link stops working.
- */
-export function addressRanges(text: string): Array<[number, number]> {
-  const out: Array<[number, number]> = []
-  for (const m of text.matchAll(/\]\(([^)\n]*)\)/g)) {
-    const at = (m.index as number) + 2
-    out.push([at, at + (m[1] as string).length])
-  }
-  for (const m of text.matchAll(/(?:https?|file):\/\/[^\s)<>]+/g)) {
-    out.push([m.index as number, (m.index as number) + m[0].length])
-  }
-  return out
-}

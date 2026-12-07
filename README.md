@@ -1,6 +1,6 @@
 # MagicWords
 
-Article spinner, rewriter and AI article writer for Windows, macOS and Linux (Electron + React + TypeScript).
+Article writer and rewriter for Windows, macOS and Linux (Electron + React + TypeScript): write articles with AI or paste your own, rewrite them with AI, and check them for SEO, AI search, plagiarism and AI detection.
 See [PLAN.md](PLAN.md) for the roadmap.
 
 ## Getting started
@@ -28,20 +28,21 @@ npm run dev               # run the app with hot reload
 
 ## Using the editor
 
-| Do this                         | To get this                                                     |
-| ------------------------------- | --------------------------------------------------------------- |
-| Select a word                   | Synonyms appear on the right; click one to spin the word        |
-| **Fast spin** (toolbar)         | Every word or phrase with alternatives is highlighted           |
-| `Tab` / `Shift+Tab` (fast spin) | Jump to the next / previous highlighted word                    |
-| `F1`                            | Open the spin window next to the cursor (`Esc` closes it)       |
-| **Replace all**                 | Apply the current spin to every other occurrence of the word    |
-| **Remove spins** (toolbar)      | Click a spin to remove it; `Ctrl`+click removes just one option |
-| `Ctrl+O` / `Ctrl+S`             | Open / save as text                                             |
-| `Ctrl+E`                        | Export: Word, web page, Markdown, plain text or `[spin]` tags   |
-| `Ctrl+Z` / `Ctrl+Y`             | Undo / redo (every spin action is one step)                     |
-| `Ctrl+/`                        | All keyboard shortcuts                                          |
+| Do this                        | To get this                                                                         |
+| ------------------------------ | ----------------------------------------------------------------------------------- |
+| Select a word or short phrase  | Synonyms appear on the right; click one to put it in place of the word              |
+| **✨ Fit this sentence**       | The AI suggests words that fit the sentence (needs an AI key)                       |
+| **Rewrite article** (`Ctrl+R`) | The AI rewrites the whole article part by part; you keep the parts you like         |
+| **AI edit**                    | Rewrite only the selected text (paraphrase, simplify, expand, shorten, change tone) |
+| **Keep exact**                 | Words and names the AI and the checks must never change                             |
+| `Ctrl+O` / `Ctrl+S`            | Open / save as text                                                                 |
+| `Ctrl+E`                       | Export: Word, web page, Markdown or plain text                                      |
+| `Ctrl+Z` / `Ctrl+Y`            | Undo / redo (an accepted AI rewrite is one step)                                    |
+| `Ctrl+/`                       | All keyboard shortcuts                                                              |
 
-Spin syntax: `{big|large|huge}`, nested `{a|{b|c}}`, and `\{`, `\}`, `\|`, `\\` for literal characters.
+Articles saved in the library keep **versions**: Rewrite article keeps the text from before the rewrite, and **Keep now** saves the current text. Up to 30 versions are kept per article.
+
+Older versions of MagicWords wrote spintax (`{big|large|huge}`). Spinning has been removed: when you open or paste spun text, and once for articles already in the library, each `{a|b}` group is replaced by its first option. Library articles keep the spun text as a version called "With spins (before spinning was removed)".
 
 ## AI features (Claude, ChatGPT or Gemini)
 
@@ -61,14 +62,15 @@ Open **AI settings** in the toolbar:
 
 Prices for every model are in [src/core/ai/models.ts](src/core/ai/models.ts), dated by `PRICES_AS_OF`; check each company's pricing page for changes.
 
-| Tool        | What it does                                                                                           |
-| ----------- | ------------------------------------------------------------------------------------------------------ |
-| AI edit     | Rewrites the selected text (paraphrase, simplify, expand...) and shows the changes before applying     |
-| AI spin     | The AI suggests alternatives; you tick the ones you want. Protected words are never touched            |
-| New article | Brief, titles, outline, drafting and meta description, with a cost estimate first                      |
-| Research    | Keyword ideas, intent and questions to add to the project                                              |
-| Phrases     | In **My synonyms → ✨ Generate with AI**: phrases with alternatives on a topic, reviewed before adding |
-| Bulk        | Up to 50 articles per run, with free checks and a cost estimate; paid checks are off                   |
+| Tool            | What it does                                                                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rewrite article | Rewrites the whole article in parts of about 500 words, shows each part's changes and how much of the wording is new; you choose which parts to use |
+| AI edit         | Rewrites the selected text (paraphrase, simplify, expand...) and shows the changes before applying                                                  |
+| New article     | Brief, titles, outline, drafting and meta description, with a cost estimate first                                                                   |
+| Research        | Keyword ideas, intent and questions to add to the project                                                                                           |
+| Bulk            | Up to 50 articles per run, with free checks and a cost estimate; paid checks are off                                                                |
+
+Words on the **Keep exact** list are given to the AI as a hard rule, and a rewrite that drops one is sent back once and then refused.
 
 `npm run selftest` runs these against a local stand-in for the Anthropic service (`scripts/fakeAnthropic.mjs`), so no key is needed and nothing is spent. The OpenAI and Gemini connections are covered by unit tests with a fake service (`tests/ai-providers.test.ts`).
 
@@ -91,7 +93,7 @@ AI detectors are guesses and are labelled that way. `npm run selftest` runs all 
 - **Unsplash** or **Pexels**: search, pick a photo, check the alt text, insert. Each needs a free key from the site ([Unsplash developers](https://unsplash.com/developers), [Pexels API](https://www.pexels.com/api/)), saved encrypted like the other keys, or set as `UNSPLASH_ACCESS_KEY` / `PEXELS_API_KEY`. The article links to the site's own copy of the photo and gets the credit line the site asks for; MagicWords also tells Unsplash when a photo is used, as its guidelines require. A new Unsplash key is limited to 50 searches an hour until Unsplash approves the app for production.
 - **AI picture**: made by OpenAI (GPT Image) or Google (Gemini) with the keys from AI settings; Claude does not make pictures. **Suggest from the text** has your writing AI describe a picture for the paragraph and write its alt text. The cost of each picture is shown first and counts towards the monthly AI limit. A picture is saved to `Documents/MagicWords/Images` only when you insert it.
 
-On export, Word files contain the pictures themselves (PNG, JPEG or GIF; anything that cannot be fetched leaves an "[Image: …]" note), and web page and Markdown exports copy pictures from this computer into a folder next to the file (`article-images/`). Fast spin and Apply tokens never change words inside a link or picture address.
+On export, Word files contain the pictures themselves (PNG, JPEG or GIF; anything that cannot be fetched leaves an "[Image: …]" note), and web page and Markdown exports copy pictures from this computer into a folder next to the file (`article-images/`).
 
 `npm run selftest` runs this against local stand-ins (`scripts/fakeImages.mjs`). The real services' request formats were written from their documentation and have not been tried with real keys yet.
 
@@ -131,7 +133,7 @@ Errors from the background process, the window and failed requests are written t
 ## Layout
 
 ```
-src/core/       pure TypeScript, no Electron: spintax, tokens, thesaurus (fully unit tested)
+src/core/       pure TypeScript, no Electron: text, SEO and AI-search rules, AI prompts, export (fully unit tested)
 src/main/       Electron main process: SQLite (library, thesaurus), IPC, services
 src/preload/    the narrow, typed bridge between the page and the main process
 src/renderer/   React UI

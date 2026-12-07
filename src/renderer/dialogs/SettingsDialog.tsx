@@ -172,7 +172,7 @@ export function SettingsDialog({
       <section className="settings-block">
         <h3>Your data</h3>
         <p className="muted small">
-          Projects, articles, tokens, settings and the encrypted API keys are kept in{' '}
+          Projects, articles, their versions, settings and the encrypted API keys are kept in{' '}
           <code className="path-inline">{info?.dataFolder ?? '…'}</code>
         </p>
         <div className="row">

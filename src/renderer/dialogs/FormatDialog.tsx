@@ -1,6 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react'
 import { ARTICLE_FORMATS, FORMATS, fillFormat, type ArticleFormat } from '../../core/formats'
-import { stripSpins } from '../../core/spintax/convert'
 import { Modal } from '../components/Modal'
 
 export interface FormatResult {
@@ -30,7 +29,7 @@ export function FormatDialog({ onOpen, onWithClaude, onClose }: Props): ReactEle
       format,
       text,
       name: `${
-        stripSpins(title, 'first')
+        title
           .replace(/[[\]|\\/:*?"<>]/g, '')
           .replace(/\s+/g, ' ')
           .trim() || info.name
@@ -87,12 +86,9 @@ export function FormatDialog({ onOpen, onWithClaude, onClose }: Props): ReactEle
               </label>
             ))}
           </div>
-          <p className="muted small">
-            Empty fields stay as [placeholders]: type over them, or fill them from a spreadsheet
-            with Create from template (one article per row).
-          </p>
+          <p className="muted small">Empty fields stay as [placeholders] for you to type over.</p>
           <p className="small format-tip">
-            <strong>Spinning tip:</strong> {info.spinTip}
+            <strong>Writing tip:</strong> {info.writingTip}
           </p>
           <textarea
             className="format-preview"

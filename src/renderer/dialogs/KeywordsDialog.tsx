@@ -9,7 +9,7 @@ interface Props {
   onClose(): void
 }
 
-/** Words that must never be spun: brand names, product names, target keywords. */
+/** Names and terms the AI must keep exactly as written: brands, products, keywords. */
 export function KeywordsDialog({
   projectId,
   projectName,
@@ -35,14 +35,10 @@ export function KeywordsDialog({
   }
 
   return (
-    <Modal
-      title="Protected words"
-      onClose={onClose}
-      footer={<button onClick={onClose}>Close</button>}
-    >
+    <Modal title="Keep exact" onClose={onClose} footer={<button onClick={onClose}>Close</button>}>
       <p className="muted">
-        Protected words are never replaced by saved tokens, fast spin or Replace all, and every
-        rewritten version must still contain them.
+        The AI keeps these words exactly as written when it rewrites or edits the article: brand and
+        product names, people, places and keywords. A rewrite that drops one is refused.
       </p>
       <div className="row">
         <input
@@ -51,7 +47,7 @@ export function KeywordsDialog({
           value={word}
           onChange={(e) => setWord(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && void add()}
-          aria-label="Word to protect"
+          aria-label="Word to keep exact"
         />
         <select
           value={scope}
@@ -66,7 +62,7 @@ export function KeywordsDialog({
         </button>
       </div>
       <div className="list">
-        {list.length === 0 && <p className="muted pad">No protected words yet.</p>}
+        {list.length === 0 && <p className="muted pad">Nothing on the list yet.</p>}
         {list.map((k) => (
           <div key={k.id} className="list-row static">
             <strong>{k.keyword}</strong>

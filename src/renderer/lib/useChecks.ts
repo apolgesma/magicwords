@@ -1,34 +1,22 @@
 import { useMemo } from 'react'
-import { createRng, generateOne, parse } from '../../core/spintax'
-import { plainWithMap, type PlainText } from '../../core/spintax/plain'
-import {
-  analyzeKeywords,
-  keywordSurvival,
-  type KeywordStat,
-  type KeywordSurvival
-} from '../../core/seo/keywords'
+import { analyzeKeywords, type KeywordStat } from '../../core/seo/keywords'
 import { runGeoCheck } from '../../core/seo/geoCheck'
 import { runSeoCheck } from '../../core/seo/seoCheck'
 import { extractFaq, type FaqPair } from '../../core/seo/schema'
 import type { CheckReport, KeywordInput, PageMeta } from '../../core/seo/types'
 import { parseStructure, readableText } from '../../core/text/markdown'
 import { readability, wordList, type Readability } from '../../core/text/readability'
-import type { CheckMode } from '../components/KeywordsPanel'
 
 export type SideTab = 'synonyms' | 'keywords' | 'seo' | 'geo' | 'quality'
 
 export interface Checks {
-  /** the text that was analysed (the original wording, or a random version) */
+  /** the text that was analysed: the editor text, so check ranges are editor positions */
   plain: string
-  /** maps positions in `plain` back to the editor text; null for a sample version */
-  map: PlainText | null
   /** the readable text (no Markdown marks): what the paid checks send */
   readable: string
   words: number
   readability: Readability | null
   stats: KeywordStat[]
-  survival: KeywordSurvival[]
-  hasSpins: boolean
   seo: CheckReport | null
   geo: CheckReport | null
   faq: FaqPair[]
@@ -36,29 +24,23 @@ export interface Checks {
 
 interface Input {
   tab: SideTab
-  /** the editor text, spintax included */
+  /** the editor text */
   text: string
   keywords: KeywordInput
   meta: PageMeta
-  mode: CheckMode
-  sampleSeed: number
 }
 
 /**
  * Runs the keyword, SEO and AI-search checks. Only the analysis the open tab needs is run,
  * so typing stays fast while the Synonyms tab is showing.
  */
-export function useChecks({ tab, text, keywords, meta, mode, sampleSeed }: Input): Checks | null {
+export function useChecks({ tab, text, keywords, meta }: Input): Checks | null {
   const active = tab !== 'synonyms'
 
   const source = useMemo(() => {
     if (!active) return null
-    if (mode === 'original') {
-      const p = plainWithMap(text)
-      return { plain: p.text, map: p }
-    }
-    return { plain: generateOne(parse(text).nodes, createRng(sampleSeed)), map: null }
-  }, [active, text, mode, sampleSeed])
+    return { plain: text }
+  }, [active, text])
 
   const readable = useMemo(
     () => (source ? readableText(parseStructure(source.plain)) : ''),
@@ -72,14 +54,6 @@ export function useChecks({ tab, text, keywords, meta, mode, sampleSeed }: Input
   const stats = useMemo(
     () => (source ? analyzeKeywords(source.plain, keywords, meta) : []),
     [source, keywords, meta]
-  )
-  const hasSpins = useMemo(() => active && /\{[^{}]*\|[^{}]*\}/.test(text), [active, text])
-  const survival = useMemo(
-    () =>
-      tab === 'keywords' && hasSpins
-        ? keywordSurvival(text, [keywords.main, ...keywords.secondary])
-        : [],
-    [tab, hasSpins, text, keywords]
   )
   const seo = useMemo(
     () =>
@@ -103,13 +77,10 @@ export function useChecks({ tab, text, keywords, meta, mode, sampleSeed }: Input
   if (!source) return null
   return {
     plain: source.plain,
-    map: source.map,
     readable,
     words,
     readability: read,
     stats,
-    survival,
-    hasSpins,
     seo,
     geo,
     faq

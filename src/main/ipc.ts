@@ -1,15 +1,8 @@
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import {
-  MASS_PROGRESS_CHANNEL,
-  channel,
-  type KeywordKind,
-  type MagicWordsApi,
-  type MassRewriteRequest
-} from '../shared/api'
+import { channel, type KeywordKind, type MagicWordsApi } from '../shared/api'
 import type { PageMeta } from '../core/seo/types'
 import { ARTICLE_FORMATS, type ArticleFormat } from '../core/formats'
 import { readArticleFile, readPlainFile, writeTextFile } from './files'
-import { massRewrite, type MassRewriteProgress } from './massRewrite'
 import { aiHandlers } from './aiIpc'
 import { checksHandlers } from './checksIpc'
 import { imagesHandlers } from './imagesIpc'
@@ -25,6 +18,9 @@ import type { Updates } from './updates'
 import type { AiService } from './ai/service'
 import type { Services } from './services'
 import { int, obj, oneOf, str, strList } from './validate'
+import { MAX_VERSIONS, type ArticleVersion, type VersionSummary } from './db/library'
+
+const versionSummary = ({ content: _content, ...v }: ArticleVersion): VersionSummary => v
 
 /** Page details from the page: only known text fields, each of reasonable length. */
 function metaFrom(v: unknown): Partial<PageMeta> | undefined {
@@ -75,14 +71,10 @@ export function registerIpc(
   getWindow: () => BrowserWindow | null,
   parts: AppParts,
   testOptions: {
-    fixedOutputFolder?: string
     fixedReportFolder?: string
     fixedExportFolder?: string
   } = {}
 ): void {
-  let chosenFolder: string | null = null
-  let running: AbortController | null = null
-
   const parent = (): BrowserWindow | undefined => getWindow() ?? undefined
   const openOne = async (name: string, extensions: string[]): Promise<string | null> => {
     const opts: Electron.OpenDialogOptions = {
@@ -126,83 +118,8 @@ export function registerIpc(
     appInfo: () => s.appInfo(),
 
     lookupSynonyms: (word) => s.lookupSynonyms(str(word, 'word', 500)),
-    scanSpinnable: (text, projectId) =>
-      s.scanSpinnable(str(text, 'text'), int(projectId, 'projectId')),
-
-    applyTokens: (text, projectId) => s.applyTokens(str(text, 'text'), int(projectId, 'projectId')),
-    findToken: (phrase) => s.library.getToken(str(phrase, 'phrase', 500)) ?? null,
-    searchTokens: (q, limit, offset) =>
-      s.library.searchTokens(str(q, 'query', 200), int(limit, 'limit', 1), int(offset, 'offset')),
-    saveToken: (phrase, alts) => {
-      s.library.setToken(str(phrase, 'phrase', 500), strList(alts, 'alternatives', 500))
-      s.tokensChanged()
-    },
-    deleteToken: (phrase) => {
-      s.library.deleteToken(str(phrase, 'phrase', 500))
-      s.tokensChanged()
-    },
-    clearTokens: () => {
-      s.library.clearTokens()
-      s.tokensChanged()
-    },
-    importTokensDialog: async () => {
-      const path = await openOne('Token files', ['txt'])
-      if (!path) return null
-      const report = s.library.importTokens((await readPlainFile(path)).text)
-      s.tokensChanged()
-      return report
-    },
-    exportTokensDialog: () => saveAs('magictokens.txt', s.library.exportTokens()),
-
-    addCustomSynonym: (word, synonym) => {
-      s.library.addCustomSynonyms(str(word, 'word', 500), [str(synonym, 'synonym', 500)])
-      s.customSynonymsChanged()
-    },
-    searchCustomSynonyms: (q, limit, offset) =>
-      s.library.searchCustomSynonyms(
-        str(q, 'query', 200),
-        int(limit, 'limit', 1),
-        int(offset, 'offset')
-      ),
-    saveCustomSynonyms: (word, synonyms) => {
-      const w = str(word, 'word', 500)
-      s.library.deleteCustomSynonyms(w)
-      s.library.addCustomSynonyms(w, strList(synonyms, 'synonyms', 500))
-      s.customSynonymsChanged()
-    },
-    deleteCustomSynonyms: (word) => {
-      s.library.deleteCustomSynonyms(str(word, 'word', 500))
-      s.customSynonymsChanged()
-    },
-    clearCustomSynonyms: () => {
-      s.library.clearCustomSynonyms()
-      s.customSynonymsChanged()
-    },
-    addCustomSynonymsMany: async (items) => {
-      if (!Array.isArray(items) || items.length > 1000) throw new Error('items is invalid')
-      const clean = items.map((it) => {
-        const o = obj(it, 'item')
-        return {
-          phrase: str(o.phrase, 'phrase', 500),
-          alternatives: strList(o.alternatives, 'alternatives', 50, 500)
-        }
-      })
-      const report = s.library.addCustomSynonymsMany(clean)
-      s.customSynonymsChanged()
-      return report
-    },
-    importCustomSynonymsDialog: async () => {
-      const path = await openOne('Synonym files', ['txt'])
-      if (!path) return null
-      const report = s.library.importCustomSynonyms((await readPlainFile(path)).text)
-      s.customSynonymsChanged()
-      return report
-    },
-    exportCustomSynonymsDialog: () =>
-      saveAs('custom-synonyms.txt', s.library.exportCustomSynonyms()),
-
     openArticleDialog: async () => {
-      const path = await openOne('Articles', ['txt', 'docx', 'doc', 'rtf', 'md', 'spin', 'text'])
+      const path = await openOne('Articles', ['txt', 'docx', 'doc', 'rtf', 'md', 'text'])
       if (!path) return null
       const file = await readArticleFile(path)
       s.library.pushRecentFile(path)
@@ -289,6 +206,17 @@ export function registerIpc(
       return s.library.getArticle(id) as NonNullable<ReturnType<typeof s.library.getArticle>>
     },
     deleteArticle: (id) => s.library.deleteArticle(int(id, 'id', 1)),
+    listVersions: (articleId) =>
+      s.library.listVersions(int(articleId, 'articleId', 1)).map(versionSummary),
+    getVersion: (id) => s.library.getVersion(int(id, 'id', 1)) ?? null,
+    addVersion: (articleId, label, content) => {
+      const id = int(articleId, 'articleId', 1)
+      if (!s.library.getArticle(id)) throw new Error('That article is no longer in the library.')
+      const v = s.library.addVersion(id, str(label, 'label', 200), str(content, 'content'))
+      s.library.pruneVersions(id, MAX_VERSIONS)
+      return versionSummary(v)
+    },
+    deleteVersion: (id) => s.library.deleteVersion(int(id, 'id', 1)),
     listKeywords: (projectId) => {
       const id = int(projectId, 'projectId')
       return id === 0
@@ -311,65 +239,6 @@ export function registerIpc(
       const w = str(word, 'word', 100)
       s.library.addUserWord(w)
       ;(await s.spell()).add(w)
-    },
-
-    chooseOutputFolder: async () => {
-      // self-test only: the build under test cannot click a native folder dialog
-      if (testOptions.fixedOutputFolder) return (chosenFolder = testOptions.fixedOutputFolder)
-      const opts: Electron.OpenDialogOptions = { properties: ['openDirectory', 'createDirectory'] }
-      const win = parent()
-      const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
-      chosenFolder = r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
-      return chosenFolder
-    },
-    massRewrite: async (req) => {
-      const o = obj(req, 'request')
-      if (!chosenFolder) throw new Error('Choose an output folder first.')
-      if (running) throw new Error('A mass rewrite is already running.')
-      const r: MassRewriteRequest = {
-        text: str(o.text, 'text'),
-        count: int(o.count, 'count', 1),
-        pattern: str(o.pattern, 'pattern', 200),
-        title: str(o.title, 'title', 200),
-        projectId: int(o.projectId, 'projectId'),
-        seed: typeof o.seed === 'string' || typeof o.seed === 'number' ? o.seed : undefined,
-        minUniqueness:
-          typeof o.minUniqueness === 'number' ? Math.max(0, Math.min(100, o.minUniqueness)) : 0,
-        compareLibrary: o.compareLibrary === true,
-        template: o.template as MassRewriteRequest['template']
-      }
-      running = new AbortController()
-      let last = 0
-      const send = (p: MassRewriteProgress): void => {
-        const now = Date.now()
-        if (p.done === p.total || now - last > 50) {
-          last = now
-          getWindow()?.webContents.send(MASS_PROGRESS_CHANNEL, p)
-        }
-      }
-      try {
-        return await massRewrite(
-          {
-            text: r.text,
-            count: r.count,
-            dir: chosenFolder,
-            pattern: r.pattern,
-            title: r.title,
-            seed: r.seed,
-            required: s.requiredPhrases(r.text, r.projectId),
-            minUniqueness: r.minUniqueness,
-            library: r.compareLibrary ? s.libraryTexts(r.projectId) : undefined,
-            template: r.template
-          },
-          send,
-          running.signal
-        )
-      } finally {
-        running = null
-      }
-    },
-    cancelMassRewrite: () => {
-      running?.abort()
     }
   }
 

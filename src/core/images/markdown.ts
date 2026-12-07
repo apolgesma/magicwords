@@ -3,12 +3,11 @@
  * optionally followed by a credit line. These helpers write that line, choose where it goes,
  * and find or change the addresses when an article is exported.
  */
-import { parse } from '../spintax/parse'
 
 /** the same pattern the document model and the SEO checks read */
 const IMAGE = /!\[([^\]\n]*)\]\(([^)\n]*)\)/g
 
-/** Alt text on one line, without the brackets that would end it or spin syntax that would split it. */
+/** Alt text on one line, without the brackets that would end it. */
 export function cleanAlt(alt: string): string {
   return alt
     .replace(/[[\]{}|]/g, ' ')
@@ -39,7 +38,7 @@ export function imageBlock(alt: string, src: string, credit?: string): string {
 
 /**
  * Put a block in its own paragraph after the line that holds `pos` (or at `pos` when that line is
- * empty), never inside a spin group. Returns the new text and where the block now is.
+ * empty). Returns the new text and where the block now is.
  */
 export function insertBlock(
   text: string,
@@ -52,10 +51,6 @@ export function insertBlock(
   const lineEnd = nl < 0 ? text.length : nl
   const emptyLine = text.slice(lineStart, lineEnd).trim() === ''
   at = emptyLine ? lineStart : lineEnd
-  // a spin group can run over several lines: go past its end
-  for (const n of parse(text).nodes) {
-    if (n.type === 'spin' && n.start < at && at < n.end) at = n.end
-  }
   const before = text.slice(0, at)
   const after = text.slice(at)
   // a blank line on each side, without piling up extra ones

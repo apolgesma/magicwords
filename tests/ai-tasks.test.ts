@@ -11,7 +11,6 @@ import { DEFAULT_AI_SETTINGS } from '../src/main/ai/settings'
 import { AiTasks } from '../src/main/ai/tasks'
 import { LibraryUsageSink } from '../src/main/ai/usage'
 import { Library } from '../src/main/db/library'
-import { validate } from '@core/spintax'
 
 /** A stand-in for the client: answers come from a function, and every request is kept. */
 class Scripted implements AiRunner {
@@ -99,12 +98,6 @@ describe('editing a selection', () => {
     expect(r.warnings).toEqual([])
   })
 
-  it('sends the plain wording when the selection already has spins', async () => {
-    const runner = new Scripted(() => '<result>The swift fox.</result>')
-    await new AiTasks(runner).editSelection({ text: 'The {quick|fast} fox.', action: 'paraphrase' })
-    expect(runner.calls[0]?.user).toBe('<text>\nThe quick fox.\n</text>')
-  })
-
   it('retries when a protected word was dropped, and tells the model why', async () => {
     const runner = new Scripted((_s, n) =>
       n === 1
@@ -151,57 +144,6 @@ describe('editing a selection', () => {
       new Scripted(() => `<result>${text.replace('makes', 'brews')}</result>`)
     ).editSelection({ text, action: 'shorten' })
     expect(r.warnings[0]).toMatch(/length changed/)
-  })
-})
-
-describe('spinning a whole text with AI', () => {
-  const filler = (n: number): string => Array.from({ length: n }, (_, i) => `word${i}`).join(' ')
-  const long = `The quick fox ran. ${filler(600)}.\n\nThe big dog slept. ${filler(600)}.`
-  const answer = (spec: PromptSpec): string => {
-    if (spec.user.includes('quick'))
-      return '{"spins":[{"original":"quick","alternatives":["fast"]}]}'
-    if (spec.user.includes('big')) return '{"spins":[{"original":"big","alternatives":["large"]}]}'
-    return '{"spins":[]}'
-  }
-
-  it('sends long texts in pieces and puts each suggestion back in its own piece', async () => {
-    const runner = new Scripted(answer)
-    const progress: string[] = []
-    const r = await new AiTasks(runner).spinText(
-      { text: long, strength: 'medium' },
-      { onProgress: (d, t) => progress.push(`${d}/${t}`) }
-    )
-    expect(r.chunks).toBe(2)
-    expect(runner.calls).toHaveLength(2)
-    expect(r.plan.spins.map((s) => long.slice(s.start, s.end))).toEqual(['quick', 'big'])
-    expect(r.plan.spins[0]?.start).toBeLessThan(long.indexOf('\n\n'))
-    expect(r.plan.spins[1]?.start).toBeGreaterThan(long.indexOf('\n\n'))
-    expect(progress).toEqual(['0/2', '1/2', '2/2'])
-  })
-
-  it('a piece that stays unreadable only loses that piece', async () => {
-    const r = await new AiTasks(
-      new Scripted((s) => (s.user.includes('big') ? 'garbage' : answer(s)))
-    ).spinText({ text: long, strength: 'light' })
-    expect(r.failedChunks).toBe(1)
-    expect(r.plan.spins).toHaveLength(1)
-  })
-
-  it('stops the whole job for a problem every piece would hit', async () => {
-    const e = await rejects(
-      new AiTasks(
-        new Scripted((s) => (s.user.includes('big') ? new AiError('auth', 'no') : answer(s)))
-      ).spinText({ text: long, strength: 'light' })
-    )
-    expect(e.code).toBe('auth')
-  })
-
-  it('keeps protected words out of the plan', async () => {
-    const r = await new AiTasks(
-      new Scripted(() => '{"spins":[{"original":"quick fox","alternatives":["speedy animal"]}]}')
-    ).spinText({ text: 'The quick fox ran.', strength: 'light' }, { protectedPhrases: ['fox'] })
-    expect(r.plan.spins).toEqual([])
-    expect(r.plan.skipped[0]?.reason).toBe('protected')
   })
 })
 
@@ -433,15 +375,5 @@ describe('writing a whole article (real client, fake service)', () => {
     })
     expect(rev.findings[0]?.excerpt).toBe('Tea is a drink.')
     expect(rev.gaps).toEqual(['Costs', 'Common mistakes'])
-  })
-
-  it('spins an article for real: suggestions in, valid spintax out', async () => {
-    const text = 'The quick fox helps the old farmer. The farmer is happy.'
-    const r = await new AiTasks(client).spinText({ text, strength: 'medium' })
-    expect(r.plan.spins.length).toBeGreaterThan(1)
-    const { applyPlan } = await import('../src/core/ai/spinPlan')
-    const out = applyPlan(text, r.plan)
-    expect(validate(out)).toEqual([])
-    expect(out).toContain('{quick|')
   })
 })

@@ -10,7 +10,6 @@ import { KeyError } from './ai/vault'
 import { int, obj, oneOf, str, strList } from './validate'
 import { isArticleFormat, type ArticleFormat } from '../core/formats'
 import { AI_PROVIDERS, PROVIDERS, type AiProvider } from '../core/ai/models'
-import { PHRASE_COUNTS } from '../core/ai/prompts'
 
 const aiProvider = (v: unknown): AiProvider => oneOf(v, 'provider', AI_PROVIDERS)
 
@@ -33,6 +32,7 @@ function checkKeyFits(provider: AiProvider, key: string): void {
 
 /** AI text goes to a paid service: cap what one request can send. */
 const MAX_AI_TEXT = 400_000
+const EDIT_ACTIONS = ['paraphrase', 'simplify', 'expand', 'shorten', 'tone'] as const
 
 type AiKey =
   | 'aiStatus'
@@ -42,13 +42,12 @@ type AiKey =
   | 'aiSaveSettings'
   | 'aiSynonyms'
   | 'aiEdit'
-  | 'aiSpin'
+  | 'aiRewriteArticle'
   | 'aiTitles'
   | 'aiOutline'
   | 'aiDraft'
   | 'aiMeta'
   | 'aiResearch'
-  | 'aiPhrases'
   | 'aiReview'
   | 'aiCancel'
   | 'bulkStart'
@@ -195,13 +194,7 @@ export function aiHandlers(ai: AiService, defaultProject: () => number): AiHandl
     aiEdit: async (req) => {
       const o = obj(req, 'request')
       const text = aiText(o.text, 'text')
-      const action = oneOf(o.action, 'action', [
-        'paraphrase',
-        'simplify',
-        'expand',
-        'shorten',
-        'tone'
-      ] as const)
+      const action = oneOf(o.action, 'action', EDIT_ACTIONS)
       const tone = typeof o.tone === 'string' ? o.tone.slice(0, 100) : undefined
       return coded(
         ai.run(requestId(o.requestId), project(o.projectId), (opts) =>
@@ -210,13 +203,14 @@ export function aiHandlers(ai: AiService, defaultProject: () => number): AiHandl
       )
     },
 
-    aiSpin: async (req) => {
+    aiRewriteArticle: async (req) => {
       const o = obj(req, 'request')
       const text = aiText(o.text, 'text')
-      const strength = oneOf(o.strength, 'strength', ['light', 'medium', 'heavy'] as const)
+      const action = oneOf(o.action, 'action', EDIT_ACTIONS)
+      const tone = typeof o.tone === 'string' ? o.tone.slice(0, 100) : undefined
       return coded(
         ai.run(requestId(o.requestId), project(o.projectId), (opts) =>
-          ai.tasks.spinText({ text, strength }, opts)
+          ai.tasks.rewriteArticle({ text, action, tone }, opts)
         )
       )
     },
@@ -288,20 +282,6 @@ export function aiHandlers(ai: AiService, defaultProject: () => number): AiHandl
       return coded(
         ai.run(requestId(o.requestId), project(o.projectId), (opts) =>
           ai.tasks.researchKeywords(input, opts)
-        )
-      )
-    },
-
-    aiPhrases: async (req) => {
-      const o = obj(req, 'request')
-      const input = {
-        topic: typeof o.topic === 'string' ? o.topic.trim().slice(0, 200) : undefined,
-        count: Number(oneOf(String(o.count), 'count', PHRASE_COUNTS.map(String))),
-        existing: o.existing === undefined ? [] : strList(o.existing, 'existing', 200, 120)
-      }
-      return coded(
-        ai.run(requestId(o.requestId), project(o.projectId), (opts) =>
-          ai.tasks.generatePhrases(input, opts)
         )
       )
     },

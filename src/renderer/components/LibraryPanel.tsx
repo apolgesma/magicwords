@@ -1,11 +1,16 @@
 import { useState, type ReactElement } from 'react'
-import type { ArticleSummary, Project } from '../../shared/api'
+import type { ArticleSummary, Project, VersionSummary } from '../../shared/api'
 
 interface Props {
   projects: Project[]
   projectId: number
   articles: ArticleSummary[]
   articleId: number | null
+  /** kept versions of the open article, oldest first */
+  versions: VersionSummary[]
+  onOpenVersion(id: number): void
+  onKeepVersion(): void
+  onDeleteVersion(id: number): void
   recent: string[]
   dirty: boolean
   onSelectProject(id: number): void
@@ -104,6 +109,43 @@ export function LibraryPanel(p: Props): ReactElement {
           </div>
         ))}
       </div>
+
+      {p.articleId !== null && (
+        <>
+          <div className="row between">
+            <h3>Versions</h3>
+            <button onClick={p.onKeepVersion} title="Keep the article as it is now as a version">
+              Keep now
+            </button>
+          </div>
+          <div className="list small versions">
+            {p.versions.length === 0 && (
+              <p className="muted pad">
+                None yet. Rewrite article keeps the original here automatically.
+              </p>
+            )}
+            {[...p.versions].reverse().map((v) => (
+              <div key={v.id} className="list-row static">
+                <button
+                  className="link grow"
+                  onClick={() => p.onOpenVersion(v.id)}
+                  title="Put this version in the editor (Ctrl+Z undoes it)"
+                >
+                  {v.label}
+                  <span className="muted"> · {new Date(v.createdAt).toLocaleString()}</span>
+                </button>
+                <button
+                  className="link"
+                  onClick={() => p.onDeleteVersion(v.id)}
+                  aria-label={`Delete version ${v.label}`}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
 
       {p.recent.length > 0 && (
         <>

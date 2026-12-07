@@ -8,8 +8,7 @@ import {
   sentenceRanges,
   wordList
 } from '../src/core/text/readability'
-import { plainWithMap, toSourceRange } from '../src/core/spintax/plain'
-import { stripSpins } from '@core/spintax'
+import { flattenSpintax, hasSpintax } from '../src/core/text/legacySpintax'
 
 describe('parseStructure', () => {
   const doc = `# The Title
@@ -190,43 +189,23 @@ describe('overusedWords', () => {
   })
 })
 
-describe('plainWithMap', () => {
-  const samples = [
-    'plain text',
-    'The {quick|fast} brown {fox|{wild|red} animal} jumps.',
-    'a \\{literal\\} brace and \\| pipe and \\\\ backslash',
-    'a | b } c',
-    'unclosed {a|b',
-    '{|empty first} option',
-    '{a|b}{c|d}{e}',
-    '',
-    '{}'
-  ]
-  it.each(samples)('matches stripSpins for %j', (src) => {
-    expect(plainWithMap(src).text).toBe(stripSpins(src, 'first'))
+describe('old spintax', () => {
+  it('only counts {a|b} groups on one line as spintax', () => {
+    expect(hasSpintax('A {big|large} dog.')).toBe(true)
+    expect(hasSpintax('Code { x } and a | pipe.')).toBe(false)
+    expect(hasSpintax('{a\n|b}')).toBe(false)
+    expect(hasSpintax('')).toBe(false)
   })
 
-  it('maps plain positions back to the source', () => {
-    const src = 'The {quick|fast} brown fox'
-    const p = plainWithMap(src)
-    expect(p.text).toBe('The quick brown fox')
-    const r = toSourceRange(p, 4, 9) // "quick"
-    expect(src.slice(r.from, r.to)).toBe('quick')
-    const brown = toSourceRange(p, p.text.indexOf('brown'), p.text.indexOf('brown') + 5)
-    expect(src.slice(brown.from, brown.to)).toBe('brown')
+  it('keeps the first option of every group, nested too', () => {
+    expect(flattenSpintax('A {big|large|huge} dog.')).toBe('A big dog.')
+    expect(flattenSpintax('{The {quick|fast} fox|A dog} ran.')).toBe('The quick fox ran.')
+    expect(flattenSpintax('{|optional} word')).toBe(' word')
   })
 
-  it('maps through escapes', () => {
-    const src = 'x \\{y\\} z'
-    const p = plainWithMap(src)
-    expect(p.text).toBe('x {y} z')
-    const r = toSourceRange(p, 2, 5)
-    expect(src.slice(r.from, r.to)).toBe('{y\\}')
-  })
-
-  it('maps an empty range and the end of text', () => {
-    const p = plainWithMap('abc')
-    expect(toSourceRange(p, 3, 3)).toEqual({ from: 3, to: 3 })
-    expect(toSourceRange(p, 0, 0).from).toBe(0)
+  it('turns escapes into plain characters and leaves stray marks alone', () => {
+    expect(flattenSpintax('a \\{b\\} c\\|d \\\\ {x|y}')).toBe('a {b} c|d \\ x')
+    expect(flattenSpintax('a | b } c')).toBe('a | b } c')
+    expect(flattenSpintax('end {open|rest')).toBe('end open')
   })
 })

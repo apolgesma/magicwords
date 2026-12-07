@@ -1,7 +1,7 @@
 import { parseStructure, readableText, type Block, type Structure } from '../text/markdown'
 import { sentenceRanges, wordList } from '../text/readability'
 import { analyzeKeywords, keywordForms } from './keywords'
-import { containsPhrase } from '../spintax'
+import { containsPhrase } from '../text/phrases'
 import { extractFaq, isQuestionHeading } from './schema'
 import {
   buildReport,

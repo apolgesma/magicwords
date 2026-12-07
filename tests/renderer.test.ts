@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { diffChange } from '../src/renderer/editor/spinEditor'
+import { diffChange } from '../src/renderer/editor/codemirror'
 import {
   computeTarget,
   debounce,
@@ -17,8 +17,8 @@ describe('diffChange (decides what one undo step covers)', () => {
     ['same', 'same'],
     ['', 'new'],
     ['gone', ''],
-    ['I like help a lot', 'I like {help|aid} a lot'],
-    ['{help|aid} a', 'help a'],
+    ['I like help a lot', 'I like aid a lot'],
+    ['aid a', 'help a'],
     ['aaa', 'aaaa'],
     ['abcabc', 'abc'],
     ['héllo wörld 😀 x', 'héllo wörld 😀😀 x']
@@ -28,12 +28,12 @@ describe('diffChange (decides what one undo step covers)', () => {
   })
 
   it('changes only what differs', () => {
-    // wrapping a word inserts the braces and options, and leaves the surrounding text alone
+    // replacing a word leaves the surrounding text alone
     const before = 'The big dog'
-    const c = diffChange(before, 'The {big|large} dog')
+    const c = diffChange(before, 'The large dog')
     expect(c.from).toBeGreaterThanOrEqual(4)
     expect(c.to).toBeLessThanOrEqual(7)
-    expect(apply(before, c)).toBe('The {big|large} dog')
+    expect(apply(before, c)).toBe('The large dog')
     // a one-character edit is a one-character change
     expect(diffChange('abcdef', 'abXdef')).toEqual({ from: 2, to: 3, insert: 'X' })
   })
@@ -46,9 +46,11 @@ describe('diffChange (decides what one undo step covers)', () => {
 describe('computeTarget (what the synonyms panel looks up)', () => {
   const sel = (text: string, from: number, to: number) => ({ from, to, text: text.slice(from, to) })
 
-  it('uses the selected word', () => {
+  it('uses the selected word or short phrase, without the spaces around it', () => {
     const t = 'The quick fox'
-    expect(computeTarget(t, sel(t, 4, 9))).toEqual({ word: 'quick', from: 4, to: 9, options: null })
+    expect(computeTarget(t, sel(t, 4, 9))).toEqual({ word: 'quick', from: 4, to: 9 })
+    expect(computeTarget(t, sel(t, 3, 10))).toEqual({ word: 'quick', from: 4, to: 9 })
+    expect(computeTarget(t, sel(t, 4, 13))).toEqual({ word: 'quick fox', from: 4, to: 13 })
   })
 
   it('uses the word under the cursor when nothing is selected', () => {
@@ -57,30 +59,10 @@ describe('computeTarget (what the synonyms panel looks up)', () => {
     expect(computeTarget(t, sel(t, 9, 9))).toMatchObject({ word: 'quick' })
   })
 
-  it('looks up the original word of a selected spin group', () => {
-    const t = 'The {quick|fast} fox'
-    const g = computeTarget(t, sel(t, 4, 16))
-    expect(g).toMatchObject({ word: 'quick', options: ['quick', 'fast'] })
-  })
-
-  it('treats the cursor inside a group as the whole group', () => {
-    const t = 'The {quick|fast} fox'
-    expect(computeTarget(t, sel(t, 12, 12))).toMatchObject({ word: 'quick', from: 4, to: 16 })
-  })
-
-  it('looks up the original when one option is selected', () => {
-    const t = 'The {quick|fast} fox'
-    expect(computeTarget(t, sel(t, 11, 15))).toMatchObject({
-      word: 'quick',
-      options: ['quick', 'fast']
-    })
-  })
-
   it('ignores selections that are not a word or phrase', () => {
     const t = 'one two three four five six seven eight'
     expect(computeTarget(t, sel(t, 0, t.length))).toBeNull() // too many words
     expect(computeTarget('a\nb', sel('a\nb', 0, 3))).toBeNull() // spans lines
-    expect(computeTarget('x {', sel('x {', 1, 3))).toBeNull() // stray brace
     expect(computeTarget('  ', sel('  ', 1, 1))).toBeNull()
   })
 })

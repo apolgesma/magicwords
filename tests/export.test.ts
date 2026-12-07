@@ -214,15 +214,13 @@ describe('export files', () => {
   it('writes the other formats as text', async () => {
     const md = await buildExport({ format: 'md', name: 'a', title: 'a', text: '# A' })
     expect(md).toBe('# A\n')
-    const tags = await buildExport({ format: 'spintags', name: 'a', title: 'a', text: '{a|b} c' })
-    expect(tags).toBe('[spin]a|b[/spin] c')
     const txt = await buildExport({ format: 'txt', name: 'a', title: 'a', text: '# A\n\n**b**' })
     expect(txt).toBe('A\n\nb\n')
   })
 
   it('suggests a safe file name with the right extension', () => {
     expect(exportFileName({ format: 'docx', name: 'My: "Tea" guide?' })).toBe('My Tea guide.docx')
-    expect(exportFileName({ format: 'spintags', name: 'tea' })).toBe('tea-spin-tags.txt')
+    expect(exportFileName({ format: 'txt', name: 'tea' })).toBe('tea.txt')
     expect(exportFileName({ format: 'html', name: '' })).toBe('article.html')
     expect(safeFileName('tea.txt', 'md', 'x')).toBe('tea.md')
     expect(safeFileName('v2.5 notes', 'md', 'x')).toBe('v2.5 notes.md') // a dot in a title stays

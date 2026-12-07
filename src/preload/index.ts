@@ -1,7 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import {
   API_METHODS,
-  MASS_PROGRESS_CHANNEL,
   AI_STREAM_CHANNEL,
   AI_PROGRESS_CHANNEL,
   BULK_CHANNEL,
@@ -25,11 +24,6 @@ function subscribe<T>(channelName: string, cb: (payload: T) => void): () => void
 }
 
 const events: MagicWordsEvents = {
-  onMassProgress: (cb) => {
-    const handler = (_e: unknown, p: Parameters<typeof cb>[0]): void => cb(p)
-    ipcRenderer.on(MASS_PROGRESS_CHANNEL, handler)
-    return () => ipcRenderer.removeListener(MASS_PROGRESS_CHANNEL, handler)
-  },
   onAiStream: (cb) => subscribe(AI_STREAM_CHANNEL, cb),
   onAiProgress: (cb) => subscribe(AI_PROGRESS_CHANNEL, cb),
   onBulkUpdate: (cb) => subscribe(BULK_CHANNEL, cb),

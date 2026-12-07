@@ -75,15 +75,6 @@ function fakeEdit(system, text) {
   return swapWords(text)
 }
 
-function fakeSpin(text) {
-  const spins = []
-  for (const [word, alt] of Object.entries(WORD_SWAPS)) {
-    if (new RegExp(`\\b${word}\\b`, 'i').test(text))
-      spins.push({ original: word, alternatives: [alt, `${alt}ish`] })
-  }
-  return JSON.stringify({ spins })
-}
-
 function titleCase(s) {
   return s.replace(/\b[a-z]/g, (c) => c.toUpperCase())
 }
@@ -96,8 +87,6 @@ function fakeAnswer(task, system, user) {
       return JSON.stringify({ synonyms: ['swift', 'speedy', 'brisk'] })
     case 'edit':
       return `<result>${fakeEdit(system, between(user, '<text>', '</text>'))}</result>`
-    case 'spin':
-      return fakeSpin(between(user, '<text>', '</text>'))
     case 'titles': {
       const kw = between(user, 'Main keyword:', '\n') || 'topic'
       return JSON.stringify({
@@ -141,14 +130,6 @@ function fakeAnswer(task, system, user) {
         ]
       })
     }
-    case 'phrases':
-      return JSON.stringify({
-        phrases: [
-          { phrase: 'in order to', alternatives: ['so as to', 'to'] },
-          { phrase: 'a lot of', alternatives: ['many', 'plenty of'] },
-          { phrase: 'take care of', alternatives: ['look after', 'care for'] }
-        ]
-      })
     case 'imageprompt':
       return JSON.stringify({
         prompt:

@@ -11,11 +11,6 @@ describe('locateExcerpt', () => {
     expect(article.slice(r?.from, r?.to)).toBe('Tea is a drink.')
   })
 
-  it('finds text that sits across a spin, using the first option', () => {
-    const r = locateExcerpt(article, 'Brewing takes five minutes.')
-    expect(article.slice(r?.from, r?.to)).toBe('Brewing takes {five|5} minutes.')
-  })
-
   it('tolerates different spacing and line breaks in the quote', () => {
     const r = locateExcerpt(article, 'It is   made\nfrom leaves.')
     expect(article.slice(r?.from, r?.to)).toBe('It is made from leaves.')

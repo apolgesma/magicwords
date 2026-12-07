@@ -1,7 +1,6 @@
 import { useMemo, useState, type ReactElement } from 'react'
 import { estimateCost, estimateTokens } from '../../core/ai/estimate'
 import { EDIT_LABELS, type EditAction } from '../../core/ai/prompts'
-import { stripSpins } from '../../core/spintax/convert'
 import { changedPercent, wordDiff } from '../../core/text/diff'
 import type { AiStatus, EditResult } from '../../shared/api'
 import { AiErrorNote, CostLine, DiffView, EstimateLine } from '../components/AiBits'
@@ -34,10 +33,6 @@ export function AiEditDialog({
   const [tone, setTone] = useState('friendly')
   const job = useJob<EditResult>(onSpent)
 
-  const hasSpins = useMemo(
-    () => stripSpins(selection.text, 'first') !== selection.text,
-    [selection.text]
-  )
   const estimate = useMemo(() => {
     const t = estimateTokens(selection.text)
     return estimateCost([
@@ -94,7 +89,7 @@ export function AiEditDialog({
     >
       <p className="muted">
         The AI rewrites the selected text; you see exactly what changes before anything is touched.
-        Protected words are kept.
+        Words on the Keep exact list are kept.
       </p>
       <div className="form two">
         <label>
@@ -124,12 +119,6 @@ export function AiEditDialog({
           </label>
         )}
       </div>
-      {hasSpins && (
-        <p className="warn small">
-          The selection contains spins. The AI works on the first option of each, and the result
-          replaces them.
-        </p>
-      )}
       {!r && !job.running && <EstimateLine range={estimate} />}
       {!status?.ready && (
         <div className="ai-error">

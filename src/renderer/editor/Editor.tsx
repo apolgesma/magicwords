@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactElement } from 'react'
-import { createSpinEditor, type EditorCallbacks, type EditorController } from './spinEditor'
+import { createEditor, type EditorCallbacks, type EditorController } from './codemirror'
 
 interface Props {
   callbacks: EditorCallbacks
@@ -16,7 +16,7 @@ export function Editor({ callbacks, onReady }: Props): ReactElement {
 
   useEffect(() => {
     if (!host.current) return
-    const c = createSpinEditor(host.current, () => cb.current)
+    const c = createEditor(host.current, () => cb.current)
     ready.current(c)
     return () => c.destroy()
   }, [])

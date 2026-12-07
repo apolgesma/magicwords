@@ -9,17 +9,14 @@ import {
   parseImagePrompt,
   parseMeta,
   parseOutline,
-  parsePhrases,
   parseResearch,
   parseReview,
-  parseSpinItems,
   parseSynonyms,
   parseTitles,
   type FaqEntry,
   type ImagePromptResult,
   type MetaResult,
   type OutlineSection,
-  type PhraseIdea,
   type ResearchResult,
   type ReviewResult
 } from '../../core/ai/parse'
@@ -30,22 +27,18 @@ import {
   imagePromptPrompt,
   metaPrompt,
   outlinePrompt,
-  phrasesPrompt,
   pingPrompt,
   researchPrompt,
   reviewPrompt,
-  spinPrompt,
   synonymsPrompt,
   titlesPrompt,
   type Brief,
   type DraftPart,
   type EditAction,
-  type PromptSpec,
-  type SpinStrength
+  type PromptSpec
 } from '../../core/ai/prompts'
-import { mergePlans, planSpins, type SpinPlan } from '../../core/ai/spinPlan'
-import { stripSpins } from '../../core/spintax/convert'
-import { containsPhrase } from '../../core/spintax/phrases'
+import type { RewritePart } from '../../core/ai/rewrite'
+import { containsPhrase } from '../../core/text/phrases'
 import type { AiRunner, RunOptions, RunResult } from './client'
 import { AiError, isAiError } from './errors'
 
@@ -101,17 +94,19 @@ async function runParsed<T>(
 }
 
 export interface EditResult extends Costed {
-  /** the text that was sent (spins in the selection are flattened to their first option) */
+  /** the text that was sent */
   original: string
   result: string
   warnings: string[]
 }
 
-export interface SpinResult extends Costed {
-  plan: SpinPlan
-  chunks: number
-  /** pieces of the article for which no usable suggestions came back */
-  failedChunks: number
+/** words per part when a whole article is rewritten: small enough to review one at a time */
+export const REWRITE_PART_WORDS = 500
+
+export interface ArticleRewriteResult extends Costed {
+  parts: RewritePart[]
+  /** the job stopped before every part was done (the finished parts are still here) */
+  stopped: boolean
 }
 
 export interface GeneratedArticle extends Costed {
@@ -160,7 +155,7 @@ export class AiTasks {
   ): Promise<EditResult> {
     const spend = new Spend()
     const protectedPhrases = opts.protectedPhrases ?? []
-    const original = stripSpins(input.text, 'first')
+    const original = input.text
     const spec = editPrompt({
       text: original,
       action: input.action,
@@ -193,37 +188,78 @@ export class AiTasks {
   }
 
   /**
-   * Suggest spins for a whole text. Long texts are sent in pieces. Nothing is changed here:
-   * the result is a plan that the user reviews and applies.
+   * Rewrite a whole article, part by part (each part is checked like a selection). Nothing is
+   * changed here: the writer sees every part before and after and chooses which to keep.
+   *
+   * A part whose answer cannot be used is marked and skipped. If the job stops for another
+   * reason (cancel, spending limit, network) after some parts are done, those parts are
+   * returned and the rest are marked; if nothing was done yet, the error is passed on.
    */
-  async spinText(
-    input: { text: string; strength: SpinStrength },
+  async rewriteArticle(
+    input: { text: string; action: EditAction; tone?: string },
     opts: TaskOptions & { onProgress?: (done: number, total: number) => void } = {}
-  ): Promise<SpinResult> {
-    const spend = new Spend()
-    const protectedPhrases = opts.protectedPhrases ?? []
-    const chunks = chunkText(input.text, 900)
-    const plans: SpinPlan[] = []
-    let failedChunks = 0
+  ): Promise<ArticleRewriteResult> {
+    const chunks = chunkText(input.text, REWRITE_PART_WORDS)
+    const parts: RewritePart[] = []
+    let costUsd = 0
+    let stopped: string | undefined
     for (const [i, c] of chunks.entries()) {
       opts.onProgress?.(i, chunks.length)
+      const original = c.text
+      if (stopped !== undefined) {
+        parts.push({
+          from: c.from,
+          to: c.to,
+          original,
+          result: null,
+          warnings: [],
+          problem: stopped
+        })
+        continue
+      }
       try {
-        const items = await runParsed(
-          this.runner,
-          spinPrompt({ text: c.text, strength: input.strength, protectedPhrases }),
-          parseSpinItems,
-          opts,
-          spend
+        const r = await this.editSelection(
+          { text: c.text, action: input.action, tone: input.tone },
+          opts
         )
-        plans.push(planSpins(input.text, items, protectedPhrases, { range: [c.from, c.to] }))
+        costUsd += r.costUsd
+        parts.push({ from: c.from, to: c.to, original, result: r.result, warnings: r.warnings })
       } catch (e) {
-        // a reply that could not be read only costs this piece; anything else (key, limit, network) stops the job
-        if (isAiError(e) && e.code === 'bad-reply') failedChunks++
-        else throw e
+        if (isAiError(e) && e.code === 'bad-reply') {
+          parts.push({
+            from: c.from,
+            to: c.to,
+            original,
+            result: null,
+            warnings: [],
+            problem: e.message
+          })
+          continue
+        }
+        if (!parts.some((p) => p.result !== null)) throw e
+        stopped =
+          isAiError(e) && e.code === 'cancelled'
+            ? 'Not rewritten: the job was cancelled.'
+            : `Not rewritten: ${e instanceof Error ? e.message : String(e)}`
+        parts.push({
+          from: c.from,
+          to: c.to,
+          original,
+          result: null,
+          warnings: [],
+          problem: stopped
+        })
       }
     }
     opts.onProgress?.(chunks.length, chunks.length)
-    return { plan: mergePlans(plans), chunks: chunks.length, failedChunks, costUsd: spend.total }
+    if (!parts.some((p) => p.result !== null)) {
+      throw new AiError(
+        'bad-reply',
+        "The AI's rewrite could not be used for any part of the article. Try again.",
+        true
+      )
+    }
+    return { parts, stopped: stopped !== undefined, costUsd }
   }
 
   // ---------------------------------------------------------------- the article wizard
@@ -297,15 +333,6 @@ export class AiTasks {
     const spend = new Spend()
     const r = await runParsed(this.runner, researchPrompt(input), parseResearch, opts, spend)
     return { ...r, costUsd: spend.total }
-  }
-
-  async generatePhrases(
-    input: { topic?: string; count: number; existing?: string[] },
-    opts: TaskOptions = {}
-  ): Promise<{ phrases: PhraseIdea[] } & Costed> {
-    const spend = new Spend()
-    const phrases = await runParsed(this.runner, phrasesPrompt(input), parsePhrases, opts, spend)
-    return { phrases, costUsd: spend.total }
   }
 
   /** what picture would suit a passage: a description to make one, search words and alt text */

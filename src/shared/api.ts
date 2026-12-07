@@ -1,33 +1,23 @@
 import type { SynonymGroup } from '../core/thesaurus/types'
-import type { AppliedToken, Token } from '../core/tokens/types'
-import type { SpinnableRange } from '../core/spintax/spinnable'
-import type { TemplateData } from '../core/spintax/template'
 import type {
   Article,
   ArticleSummary,
-  ImportReport,
+  ArticleVersion,
   Keyword,
   KeywordKind,
-  Page,
-  Project
+  Project,
+  VersionSummary
 } from '../main/db/library'
 import type { PageMeta } from '../core/seo/types'
 import type { OpenedFile } from '../main/files'
-import type { MassRewriteProgress, MassRewriteResult } from '../main/massRewrite'
 import type { BulkItem } from '../core/ai/bulkInput'
-import type { Brief, DraftPart, EditAction, SpinStrength } from '../core/ai/prompts'
-import type {
-  MetaResult,
-  OutlineSection,
-  PhraseIdea,
-  ResearchResult,
-  ReviewResult
-} from '../core/ai/parse'
+import type { Brief, DraftPart, EditAction } from '../core/ai/prompts'
+import type { MetaResult, OutlineSection, ResearchResult, ReviewResult } from '../core/ai/parse'
 import type { AiStatus } from '../main/ai/service'
 import type { AiProvider } from '../core/ai/models'
 import type { AiSettings } from '../main/ai/settings'
 import type { BulkDefaults, BulkState } from '../main/ai/bulk'
-import type { EditResult, SpinResult } from '../main/ai/tasks'
+import type { ArticleRewriteResult, EditResult } from '../main/ai/tasks'
 import type { KeyStatus } from '../main/ai/vault'
 import type { CheckEstimate } from '../core/checks/estimate'
 import type {
@@ -54,8 +44,9 @@ import type { ImagePromptResult } from '../core/ai/parse'
 import type { GeneratedImage, ImagesStatus } from '../main/images/service'
 import type { ImageSettings } from '../main/images/settings'
 
-export type { Article, ArticleSummary, ImportReport, Keyword, KeywordKind, Page, Project }
-export type { OpenedFile, MassRewriteProgress, MassRewriteResult, SpinnableRange, Token, PageMeta }
+export type { Article, ArticleSummary, Keyword, KeywordKind, Project }
+export type { ArticleVersion, VersionSummary }
+export type { OpenedFile, PageMeta }
 export type {
   CheckEstimate,
   CheckKind,
@@ -78,14 +69,12 @@ export type {
   DraftPart,
   EditAction,
   EditResult,
+  ArticleRewriteResult,
   KeyStatus,
   MetaResult,
   OutlineSection,
-  PhraseIdea,
   ResearchResult,
-  ReviewResult,
-  SpinResult,
-  SpinStrength
+  ReviewResult
 }
 
 export type { AppSettings, ArticleExportRequest, ExportFormat, LicenceStatus, Notice, Theme }
@@ -111,7 +100,6 @@ export interface AppInfo {
   node: string
   arch: string
   thesaurus: Record<string, string>
-  tokenCount: number
   /** where projects, settings and keys are kept */
   dataFolder: string
   logFile: string
@@ -128,67 +116,28 @@ export type AppCommand =
   | 'shortcuts'
   | 'about'
   | 'licences'
-  | 'fastSpin'
   | 'rewrite'
-  | 'massRewrite'
   | 'newArticle'
   | 'formats'
   | 'aiSettings'
   | 'paidChecks'
   | 'toggleLibrary'
 
-export interface MassRewriteRequest {
-  text: string
-  count: number
-  pattern: string
-  title: string
-  projectId: number
-  seed?: string | number
-  /** every version must be at least this many percent different from the original (0 = off) */
-  minUniqueness?: number
-  /** also compare the versions with the saved articles of this project */
-  compareLibrary?: boolean
-  template?: { data: TemplateData; mode: 'sets' | 'random' }
-}
-
 /** What the page may ask the main process to do. Each method is one IPC call. */
 export interface MagicWordsApi {
   appInfo(): Promise<AppInfo>
 
-  // thesaurus and fast spin
+  // thesaurus
   lookupSynonyms(word: string): Promise<SynonymGroup[]>
-  scanSpinnable(text: string, projectId: number): Promise<SpinnableRange[]>
-
-  // tokens
-  applyTokens(text: string, projectId: number): Promise<{ text: string; applied: AppliedToken[] }>
-  findToken(phrase: string): Promise<Token | null>
-  searchTokens(query: string, limit: number, offset: number): Promise<Page<Token>>
-  saveToken(phrase: string, alternatives: string[]): Promise<void>
-  deleteToken(phrase: string): Promise<void>
-  clearTokens(): Promise<void>
-  importTokensDialog(): Promise<ImportReport | null>
-  exportTokensDialog(): Promise<string | null>
-
-  // custom synonyms
-  addCustomSynonym(word: string, synonym: string): Promise<void>
-  searchCustomSynonyms(query: string, limit: number, offset: number): Promise<Page<Token>>
-  saveCustomSynonyms(word: string, synonyms: string[]): Promise<void>
-  deleteCustomSynonyms(word: string): Promise<void>
-  clearCustomSynonyms(): Promise<void>
-  /** add many entries at once, merging with any already there */
-  addCustomSynonymsMany(
-    items: Array<{ phrase: string; alternatives: string[] }>
-  ): Promise<ImportReport>
-  importCustomSynonymsDialog(): Promise<ImportReport | null>
-  exportCustomSynonymsDialog(): Promise<string | null>
 
   // files
   openArticleDialog(): Promise<OpenedFile | null>
   openArticlePath(path: string): Promise<OpenedFile>
+  /** a CSV or text file of keywords for Bulk */
   openCsvDialog(): Promise<{ name: string; text: string } | null>
   saveTextDialog(defaultName: string, content: string): Promise<string | null>
   recentFiles(): Promise<string[]>
-  /** save the article as Word, a web page, Markdown, plain text or [spin] tags; null if cancelled */
+  /** save the article as Word, a web page, Markdown or plain text; null if cancelled */
   exportArticle(req: ArticleExportRequest): Promise<string | null>
 
   // app settings, about, licences, error log
@@ -220,6 +169,12 @@ export interface MagicWordsApi {
     meta?: Partial<PageMeta>
   }): Promise<Article>
   deleteArticle(id: number): Promise<void>
+  /** earlier versions kept with a saved article, oldest first (without their text) */
+  listVersions(articleId: number): Promise<VersionSummary[]>
+  getVersion(id: number): Promise<ArticleVersion | null>
+  /** keep the text as a version of the article; only the newest MAX_VERSIONS are kept */
+  addVersion(articleId: number, label: string, content: string): Promise<VersionSummary>
+  deleteVersion(id: number): Promise<void>
   listKeywords(projectId: number): Promise<Keyword[]>
   addKeyword(projectId: number, kind: KeywordKind, keyword: string): Promise<boolean>
   removeKeyword(id: number): Promise<void>
@@ -251,12 +206,14 @@ export interface MagicWordsApi {
     action: EditAction
     tone?: string
   }): Promise<EditResult>
-  aiSpin(req: {
+  /** rewrite the whole article part by part; nothing is changed until the page applies it */
+  aiRewriteArticle(req: {
     requestId: string
     projectId: number
     text: string
-    strength: SpinStrength
-  }): Promise<SpinResult>
+    action: EditAction
+    tone?: string
+  }): Promise<ArticleRewriteResult>
   aiTitles(req: {
     requestId: string
     projectId: number
@@ -292,14 +249,6 @@ export interface MagicWordsApi {
     audience?: string
     existing?: string[]
   }): Promise<ResearchResult & { costUsd: number }>
-  /** phrases with alternatives for My synonyms, to review before adding */
-  aiPhrases(req: {
-    requestId: string
-    projectId: number
-    topic?: string
-    count: 25 | 50 | 100
-    existing?: string[]
-  }): Promise<{ phrases: PhraseIdea[]; costUsd: number }>
   aiReview(req: {
     requestId: string
     projectId: number
@@ -389,16 +338,10 @@ export interface MagicWordsApi {
   bulkCancel(): Promise<BulkState>
   bulkRetryFailed(): Promise<BulkState>
   bulkState(): Promise<BulkState>
-
-  // mass rewrite
-  chooseOutputFolder(): Promise<string | null>
-  massRewrite(req: MassRewriteRequest): Promise<MassRewriteResult>
-  cancelMassRewrite(): Promise<void>
 }
 
 /** Pushed from the main process; not a request/response call. */
 export interface MagicWordsEvents {
-  onMassProgress(cb: (p: MassRewriteProgress) => void): () => void
   /** text of an AI request so far, as it is written */
   onAiStream(cb: (e: { requestId: string; soFar: string }) => void): () => void
   onAiProgress(cb: (e: { requestId: string; done: number; total: number }) => void): () => void
@@ -417,23 +360,6 @@ export interface MagicWordsEvents {
 const names = {
   appInfo: 0,
   lookupSynonyms: 0,
-  scanSpinnable: 0,
-  applyTokens: 0,
-  findToken: 0,
-  searchTokens: 0,
-  saveToken: 0,
-  deleteToken: 0,
-  clearTokens: 0,
-  importTokensDialog: 0,
-  exportTokensDialog: 0,
-  addCustomSynonym: 0,
-  searchCustomSynonyms: 0,
-  saveCustomSynonyms: 0,
-  deleteCustomSynonyms: 0,
-  clearCustomSynonyms: 0,
-  addCustomSynonymsMany: 0,
-  importCustomSynonymsDialog: 0,
-  exportCustomSynonymsDialog: 0,
   openArticleDialog: 0,
   openArticlePath: 0,
   openCsvDialog: 0,
@@ -459,6 +385,10 @@ const names = {
   getArticle: 0,
   saveArticle: 0,
   deleteArticle: 0,
+  listVersions: 0,
+  getVersion: 0,
+  addVersion: 0,
+  deleteVersion: 0,
   listKeywords: 0,
   addKeyword: 0,
   removeKeyword: 0,
@@ -466,9 +396,6 @@ const names = {
   spellCheck: 0,
   spellSuggest: 0,
   spellAdd: 0,
-  chooseOutputFolder: 0,
-  massRewrite: 0,
-  cancelMassRewrite: 0,
   aiStatus: 0,
   aiSaveKey: 0,
   aiClearKey: 0,
@@ -476,13 +403,12 @@ const names = {
   aiSaveSettings: 0,
   aiSynonyms: 0,
   aiEdit: 0,
-  aiSpin: 0,
+  aiRewriteArticle: 0,
   aiTitles: 0,
   aiOutline: 0,
   aiDraft: 0,
   aiMeta: 0,
   aiResearch: 0,
-  aiPhrases: 0,
   aiReview: 0,
   aiCancel: 0,
   bulkStart: 0,
@@ -519,7 +445,6 @@ const names = {
 
 export const API_METHODS = Object.keys(names) as Array<keyof MagicWordsApi>
 export const channel = (method: string): string => `mw:${method}`
-export const MASS_PROGRESS_CHANNEL = 'mw:event:massProgress'
 export const AI_STREAM_CHANNEL = 'mw:event:aiStream'
 export const AI_PROGRESS_CHANNEL = 'mw:event:aiProgress'
 export const BULK_CHANNEL = 'mw:event:bulk'

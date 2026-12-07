@@ -1,4 +1,4 @@
-import { containsPhrase } from '../spintax/phrases'
+import { containsPhrase } from '../text/phrases'
 import { wordList } from '../text/readability'
 import type { EditAction } from './prompts'
 
@@ -44,7 +44,7 @@ export function checkEdit(
   const missing = missingProtected(original, result, protectedPhrases)
   if (missing.length > 0) {
     problems.push(
-      `It dropped protected ${missing.length === 1 ? 'word' : 'words'}: ${missing.map((m) => `"${m}"`).join(', ')}.`
+      `It dropped ${missing.length === 1 ? 'a word' : 'words'} on your Keep exact list: ${missing.map((m) => `"${m}"`).join(', ')}.`
     )
   }
   const norm = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase()

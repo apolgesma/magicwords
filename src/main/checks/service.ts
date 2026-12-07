@@ -14,7 +14,6 @@ import {
   type SavedPlagiarism
 } from '../../core/checks/types'
 import { uniqueness } from '../../core/seo/uniqueness'
-import { plainWithMap } from '../../core/spintax/plain'
 import { wordList } from '../../core/text/readability'
 import type { CheckSpend, Library } from '../db/library'
 import { monthStartIso } from '../ai/client'
@@ -37,7 +36,7 @@ export interface ChecksStatus {
 
 export interface CheckRequest {
   requestId: string
-  /** the text to check: the article's readable text with spins resolved */
+  /** the text to check: the article's readable text */
   text: string
   /** the library article it belongs to, 0 if none */
   articleId: number
@@ -314,7 +313,7 @@ export class ChecksService {
       if (a.id === excludeArticleId) continue
       const other = library.getArticle(a.id)
       if (!other) continue
-      const fresh = uniqueness(text, plainWithMap(other.content).text)
+      const fresh = uniqueness(text, other.content)
       if (!worst || fresh < worst.percentNew)
         worst = { percentNew: Math.round(fresh), comparedWith: `“${a.title}”` }
     }

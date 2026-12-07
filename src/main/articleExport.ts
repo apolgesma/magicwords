@@ -5,7 +5,6 @@ import { basename, dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseDocument } from '../core/export/document'
 import { renderHtmlDocument, renderPlainText } from '../core/export/render'
-import { toSpinTags } from '../core/spintax'
 import type { PageMeta } from '../core/seo/types'
 import { imageSources, isLocalSrc, replaceImageSources } from '../core/images/markdown'
 import { buildDocx } from './export/docx'
@@ -20,15 +19,14 @@ const FORMAT: Record<ExportFormat, { ext: string; suffix: string; filter: string
   docx: { ext: 'docx', suffix: '', filter: 'Word document' },
   html: { ext: 'html', suffix: '', filter: 'Web page' },
   md: { ext: 'md', suffix: '', filter: 'Markdown' },
-  txt: { ext: 'txt', suffix: '', filter: 'Text' },
-  spintags: { ext: 'txt', suffix: '-spin-tags', filter: 'Text' }
+  txt: { ext: 'txt', suffix: '', filter: 'Text' }
 }
 
 export interface ArticleExportRequest {
   format: ExportFormat
   /** file name to suggest, without extension */
   name: string
-  /** the text to export, already chosen by the page (original, a version, or the spintax) */
+  /** the article text (Markdown) */
   text: string
   /** the article's title, used when it has no # heading and no title tag */
   title: string
@@ -64,7 +62,6 @@ export async function buildExport(
   deps: ExportDeps = {}
 ): Promise<Buffer | string> {
   if (req.format === 'md') return req.text.endsWith('\n') ? req.text : req.text + '\n'
-  if (req.format === 'spintags') return toSpinTags(req.text)
   const blocks = parseDocument(req.text)
   if (req.format === 'txt') return renderPlainText(blocks)
   const opts = { fallbackTitle: req.title, meta: req.meta }

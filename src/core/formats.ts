@@ -1,9 +1,8 @@
 /**
  * Article formats: five common shapes of web article. One list drives the starter templates,
- * the rules Claude follows when it writes an article in a format, and the format checks.
+ * the rules the AI follows when it writes an article in a format, and the format checks.
  *
- * Starter templates use [placeholders]: type over them, or fill them from a CSV with
- * Create from template (one article per row).
+ * Starter templates use [placeholders] for the writer to type over.
  */
 
 export const ARTICLE_FORMATS = ['howto', 'listicle', 'explainer', 'comparison', 'local'] as const
@@ -18,11 +17,11 @@ export interface FormatInfo {
   name: string
   /** one line: what it is and when to use it */
   description: string
-  /** what to keep fixed and what to spin */
-  spinTip: string
+  /** one piece of advice for writing an article in this format */
+  writingTip: string
   /** placeholders in the starter template, with a label for the fill-in form */
   fields: Array<{ name: string; label: string; example: string }>
-  /** the starter article: Markdown with a few {spins} and [placeholders] */
+  /** the starter article: Markdown with [placeholders] */
   template: string
   /** rules added to Claude's prompts when an article is written in this format */
   rules: { title: string; outline: string; intro: string; sectionCount?: (n: number) => number }
@@ -30,7 +29,7 @@ export interface FormatInfo {
 
 const HOWTO = `# How to [task]
 
-{Want to|Need to|Trying to} [task]? This guide shows you how, step by step. It takes about [time] and you need no special skills.
+Want to [task]? This guide shows you how, step by step. It takes about [time] and you need no special skills.
 
 ## What you need
 
@@ -48,7 +47,7 @@ Explain the second step.
 
 ## Step 3: [third step]
 
-Explain the third step. {Take your time here|Don't rush this part}: it is where most people go wrong.
+Explain the third step. Take your time here: it is where most people go wrong.
 
 ## Common mistakes
 
@@ -66,9 +65,9 @@ Answer in one or two sentences.
 Answer in one or two sentences.
 `
 
-const LISTICLE = `# [number] {Ways|Tips} to [goal]
+const LISTICLE = `# [number] Ways to [goal]
 
-{Looking for|Searching for|Want} {simple|easy|practical} ways to [goal]? Here are [number] that work, each explained in a few lines.
+Looking for practical ways to [goal]? Here are [number] that work, each explained in a few lines.
 
 ## 1. [first tip]
 
@@ -92,18 +91,18 @@ Two or three sentences.
 
 ## The bottom line
 
-{In short|To sum up}, one or two sentences on which tip to start with and why.
+In short, one or two sentences on which tip to start with and why.
 
 ## FAQ
 
-### What is the {easiest|quickest} way to [goal]?
+### What is the easiest way to [goal]?
 
 Answer in one or two sentences.
 `
 
 const EXPLAINER = `# What Is [topic]?
 
-[topic] is a [short definition in one sentence]. {It is used|People use it} to [main use].
+[topic] is a [short definition in one sentence]. People use it to [main use].
 
 ## How does [topic] work?
 
@@ -123,7 +122,7 @@ Who it suits, who it doesn't, and why.
 
 ## FAQ
 
-### Is [topic] {hard|difficult} to use?
+### Is [topic] hard to use?
 
 Answer in one or two sentences.
 
@@ -134,7 +133,7 @@ Answer in one or two sentences, with a source for any price.
 
 const COMPARISON = `# [product A] vs [product B]: Which Should You Buy?
 
-{Short answer|The quick verdict}: [product A] is better for [use A], and [product B] is better for [use B]. Here is how they compare.
+Short answer: [product A] is better for [use A], and [product B] is better for [use B]. Here is how they compare.
 
 ## Quick comparison
 
@@ -165,9 +164,9 @@ How the two compare on this.
 Answer in one or two sentences.
 `
 
-const LOCAL = `# {Fast|Reliable|Friendly} [service] in [city]
+const LOCAL = `# Reliable [service] in [city]
 
-Need [service] in [city]? [business] {helps|serves} homes and businesses across [city] and nearby areas. Call [phone] or book online.
+Need [service] in [city]? [business] helps homes and businesses across [city] and nearby areas. Call [phone] or book online.
 
 ## Our [service] services
 
@@ -203,8 +202,8 @@ export const FORMATS: Record<ArticleFormat, FormatInfo> = {
     id: 'howto',
     name: 'How-to guide',
     description: 'Step-by-step instructions for one task. Best for "how to …" searches.',
-    spinTip:
-      'Spin the intro and the explanations. Keep the steps in order and keep amounts, times and settings exact.',
+    writingTip:
+      'Test the steps yourself if you can, and keep amounts, times and settings exact. One photo per step helps more than extra words.',
     fields: [
       { name: 'task', label: 'The task', example: 'clean a coffee grinder' },
       { name: 'time', label: 'How long it takes', example: '15 minutes' }
@@ -223,9 +222,9 @@ export const FORMATS: Record<ArticleFormat, FormatInfo> = {
   listicle: {
     id: 'listicle',
     name: 'List article',
-    description: 'A numbered list of tips, ideas or picks. Spins into the most varied versions.',
-    spinTip:
-      'Each item spins on its own. Write a few extra items and spin which ones appear, e.g. {item A|item B}.',
+    description: 'A numbered list of tips, ideas or picks. Easy to skim and to share.',
+    writingTip:
+      'Make every item useful on its own, and put the best one first. A real example or number in each item beats a longer list.',
     fields: [
       { name: 'goal', label: 'The goal', example: 'make better coffee at home' },
       { name: 'number', label: 'How many items', example: '5' }
@@ -245,7 +244,8 @@ export const FORMATS: Record<ArticleFormat, FormatInfo> = {
     name: 'Explainer (What is …?)',
     description:
       'Defines one thing and answers the questions people ask about it. Best for being quoted by AI answers.',
-    spinTip: 'Do not spin the definition sentence: keep it exact. Spin the supporting paragraphs.',
+    writingTip:
+      'Open with a clear one-sentence definition: it is the line AI answers most often quote. Then answer the questions people really ask.',
     fields: [
       { name: 'topic', label: 'The topic', example: 'a burr grinder' },
       { name: 'alternative', label: 'What it is often compared with', example: 'a blade grinder' }
@@ -264,8 +264,8 @@ export const FORMATS: Record<ArticleFormat, FormatInfo> = {
     id: 'comparison',
     name: 'Comparison or review',
     description: 'Puts two options side by side and gives a verdict. Best for buying decisions.',
-    spinTip:
-      'Spin the wording only. Never spin specs, prices or the verdict: a spun fact becomes a wrong fact.',
+    writingTip:
+      'Check every spec and price against the source, and say what you tested yourself. Give a clear verdict for each kind of reader.',
     fields: [
       { name: 'product A', label: 'First option', example: 'Grinder A' },
       { name: 'product B', label: 'Second option', example: 'Grinder B' }
@@ -284,9 +284,9 @@ export const FORMATS: Record<ArticleFormat, FormatInfo> = {
     id: 'local',
     name: 'Local service page',
     description:
-      'One service in one town. Fill [city] from a CSV to make a page per town; add real local details to each.',
-    spinTip:
-      'Spinning alone is not enough: add real local details (areas, travel times, reviews) to each page. Near-identical town pages risk Google’s scaled-content policy.',
+      'One service in one town. Add real local details: areas served, travel times, reviews.',
+    writingTip:
+      'Write each town’s page for that town, with real local details (areas, travel times, reviews). Near-identical town pages risk Google’s scaled-content policy.',
     fields: [
       { name: 'service', label: 'The service', example: 'coffee machine repair' },
       { name: 'city', label: 'Town or city', example: 'Leeds' },

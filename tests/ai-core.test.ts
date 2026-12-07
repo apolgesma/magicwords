@@ -17,7 +17,6 @@ import {
   parseOutline,
   parseResearch,
   parseReview,
-  parseSpinItems,
   parseSynonyms,
   parseTitles
 } from '../src/core/ai/parse'
@@ -28,12 +27,9 @@ import {
   outlinePrompt,
   protectedRule,
   sectionBudget,
-  spinPrompt,
   synonymsPrompt,
   titlesPrompt
 } from '../src/core/ai/prompts'
-import { applyPlan, planSpins } from '../src/core/ai/spinPlan'
-import { stripSpins, validate } from '@core/spintax'
 
 describe('models and cost', () => {
   it('prices tokens per million', () => {
@@ -179,13 +175,6 @@ describe('reading replies', () => {
     expect(() => parseOutline('{"sections":[]}')).toThrow(/no usable/)
   })
 
-  it('parses spin suggestions and keeps the original text untouched', () => {
-    const items = parseSpinItems(
-      '{"spins":[{"original":" quick ","alternatives":["fast","speedy","fast"]},{"original":"","alternatives":["x"]},{"original":"y","alternatives":[]}]}'
-    )
-    expect(items).toEqual([{ original: 'quick', alternatives: ['fast', 'speedy'] }])
-  })
-
   it('parses meta details and tidies the FAQ', () => {
     const m = parseMeta(
       '{"metaTitle":"T","metaDescription":"D","faq":[{"question":"Why","answer":"Because."},{"q":"","a":"x"}]}'
@@ -231,7 +220,6 @@ describe('prompts', () => {
     const specs = [
       synonymsPrompt({ sentence: 'A big dog.', word: 'big' }),
       editPrompt({ text: 'Hello', action: 'shorten' }),
-      spinPrompt({ text: 'Hello', strength: 'light' }),
       titlesPrompt(brief),
       outlinePrompt(brief, 'T', 5)
     ]
@@ -247,9 +235,6 @@ describe('prompts', () => {
     expect(protectedRule(['AcmeCorp', ' '])).toContain('"AcmeCorp"')
     const spec = editPrompt({ text: 'x', action: 'paraphrase', protectedPhrases: ['AcmeCorp'] })
     expect(spec.system).toContain('"AcmeCorp"')
-    expect(
-      spinPrompt({ text: 'x', strength: 'heavy', protectedPhrases: ['Brand'] }).system
-    ).toContain('"Brand"')
   })
 
   it('marks the word in the sentence', () => {
@@ -340,111 +325,6 @@ describe('guarding an AI edit', () => {
       ['AcmeCorp', 'herbal tea']
     )
     expect(r).toEqual({ problems: [], warnings: [] })
-  })
-})
-
-describe('planning AI spins', () => {
-  const text = 'The quick brown fox jumps over the lazy dog. The quick fox is happy.'
-
-  it('places each suggestion at the first suitable spot and keeps the original first', () => {
-    const plan = planSpins(text, [
-      { original: 'quick', alternatives: ['fast', 'speedy'] },
-      { original: 'lazy dog', alternatives: ['sleepy hound'] }
-    ])
-    expect(plan.skipped).toEqual([])
-    const out = applyPlan(text, plan)
-    expect(out).toBe(
-      'The {quick|fast|speedy} brown fox jumps over the {lazy dog|sleepy hound}. The quick fox is happy.'
-    )
-    expect(validate(out)).toEqual([])
-    expect(stripSpins(out)).toBe(text)
-  })
-
-  it('uses a later occurrence when the same phrase is suggested twice', () => {
-    const plan = planSpins(text, [
-      { original: 'quick', alternatives: ['fast'] },
-      { original: 'quick', alternatives: ['rapid'] }
-    ])
-    expect(plan.spins.map((s) => text.slice(s.start, s.end))).toEqual(['quick', 'quick'])
-    expect(plan.spins[0]?.start).toBeLessThan(plan.spins[1]?.start ?? 0)
-    expect(stripSpins(applyPlan(text, plan))).toBe(text)
-  })
-
-  it('applies only the accepted spins', () => {
-    const plan = planSpins(text, [
-      { original: 'brown', alternatives: ['tan'] },
-      { original: 'happy', alternatives: ['glad'] }
-    ])
-    expect(applyPlan(text, plan, new Set([plan.spins[1]?.id ?? -1]))).toBe(
-      'The quick brown fox jumps over the lazy dog. The quick fox is {happy|glad}.'
-    )
-  })
-
-  it('matches whole words only, ignoring case, and adopts the text capitalisation', () => {
-    const t = 'Quickly the Quick fox ran.'
-    const plan = planSpins(t, [{ original: 'quick', alternatives: ['fast'] }])
-    expect(applyPlan(t, plan)).toBe('Quickly the {Quick|Fast} fox ran.')
-  })
-
-  it('never touches text that is already spun, headings, links or code', () => {
-    const t =
-      '# The quick title\n\nSee [quick link](https://quick.example.com/quick) and {quick|fast} and `code`.\n\n```\nquick\n```\n\nA quick word.'
-    const plan = planSpins(t, [{ original: 'quick', alternatives: ['rapid'] }])
-    expect(plan.spins).toHaveLength(1)
-    expect(t.slice(plan.spins[0]?.start, (plan.spins[0]?.start ?? 0) + 15)).toBe('quick word.')
-    expect(validate(applyPlan(t, plan))).toEqual([])
-  })
-
-  it('never replaces a protected word, and keeps it in alternatives of a phrase that contains it', () => {
-    const t = 'AcmeCorp sells herbal tea. We love herbal tea.'
-    const p = planSpins(
-      t,
-      [{ original: 'herbal tea', alternatives: ['plant tea', 'herbal infusion'] }],
-      ['herbal tea']
-    )
-    // every occurrence overlaps the protected phrase and no alternative keeps it
-    expect(p.spins).toEqual([])
-    expect(p.skipped[0]?.reason).toBe('protected')
-    const keep = planSpins(
-      t,
-      [{ original: 'sells herbal tea', alternatives: ['offers herbal tea', 'makes tea'] }],
-      ['herbal tea']
-    )
-    expect(keep.spins[0]?.alternatives).toEqual(['offers herbal tea'])
-    const brand = planSpins(t, [{ original: 'AcmeCorp', alternatives: ['The firm'] }], ['AcmeCorp'])
-    expect(brand.spins).toEqual([])
-  })
-
-  it('skips suggestions it cannot place safely and says why', () => {
-    const plan = planSpins(text, [
-      { original: 'not in the text', alternatives: ['x'] },
-      { original: 'fox', alternatives: ['fox', 'FOX'] }, // nothing new
-      { original: 'a|b', alternatives: ['c'] },
-      { original: 'x', alternatives: ['y'] }
-    ])
-    expect(plan.skipped.map((s) => s.reason)).toEqual([
-      'not-found',
-      'no-alternatives',
-      'unsafe-text',
-      'unsafe-text'
-    ])
-  })
-
-  it('cleans alternatives: braces, pipes and line breaks cannot corrupt the spintax', () => {
-    const plan = planSpins('A big dog.', [
-      { original: 'big', alternatives: ['hu|ge', 'gi{ant}', 'vast\nbroad'] }
-    ])
-    const out = applyPlan('A big dog.', plan)
-    expect(validate(out)).toEqual([])
-    expect(stripSpins(out)).toBe('A big dog.')
-    expect(out).toBe('A {big|huge|giant|vast broad} dog.')
-  })
-
-  it('handles an unclosed brace by leaving the rest of the text alone', () => {
-    const t = 'A quick start {unfinished quick'
-    const plan = planSpins(t, [{ original: 'quick', alternatives: ['fast'] }])
-    expect(plan.spins).toHaveLength(1)
-    expect(plan.spins[0]?.start).toBe(2)
   })
 })
 

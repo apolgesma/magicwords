@@ -1,6 +1,6 @@
 # MagicWords User Guide
 
-How to use MagicWords, from first start to AI-written articles.
+How to use MagicWords to write articles with AI or from your own text, rewrite them, and check them before they go out.
 
 ## 1. Start the app
 
@@ -10,8 +10,8 @@ How to use MagicWords, from first start to AI-written articles.
 
 ## 2. Set up a project
 
-- On the left, pick or create a **Project** with the **+** button. A project holds your articles, keywords and protected words.
-- **Open** loads a file (.txt, .md, .docx, .rtf, .doc, .spin). **Paste** takes text from the clipboard. You can also drag a file onto the window.
+- On the left, pick or create a **Project** with the **+** button. A project holds your articles, keywords and Keep exact words.
+- **Open** loads a file (.txt, .md, .docx, .rtf, .doc). **Paste** takes text from the clipboard. You can also drag a file onto the window.
 
 ### Start from a format (optional)
 
@@ -26,38 +26,35 @@ How to use MagicWords, from first start to AI-written articles.
 | Local service page     | one service in many towns               | services, why choose us, prices, areas served, FAQ                     |
 
 1. Pick a format and fill in the fields (the task, the topic, the town…). Fields you leave empty stay as `[placeholders]`.
-2. Read the **spinning tip**: it says what to spin and what to keep exact in that format.
+2. Read the **writing tip**: it says what makes that format work.
 3. Click **Open in the editor**, then replace the hints with your own text.
 
-- **One page per town:** leave **Town or city** empty so the article keeps `[city]`, then use **CSV template** with a spreadsheet that has a `city` column. Add real local details to each page: near-identical town pages can break Google's scaled-content rules.
+- **Local pages:** write each town's page with real local details (prices, areas, what is different there). Near-identical town pages can break Google's scaled-content rules.
 - **Write it with AI…** opens the AI article wizard with the format already chosen (see section 5).
 - The format is saved in **Page details**, and you can change it there at any time. When an article has a format, the **SEO** tab adds 2-4 checks for it, such as "How-to guide: numbered steps" or "Comparison or review: comparison table". A missing part is a warning, not a failure.
 
-## 3. Spin an article by hand
+## 3. Write and rewrite
 
-1. Load or paste your article.
-2. Click a word. Synonyms appear on the right, grouped by meaning. Click one to turn the word into a spin like `{big|large|huge}`.
-3. **Fast spin** highlights every word or phrase that has alternatives. Press `Tab` or `Shift+Tab` to jump between them. Press `F1` for a small spin window at the cursor.
-4. **Replace all** applies the same spin to every other occurrence of the word.
-5. **Remove spins** lets you click a spin to remove it. `Ctrl`+click removes just one option.
-6. **Protected** lists words that must never change. **Tokens** and **My synonyms** hold your own reusable alternatives.
-7. **Rewrite** previews one random version. **Mass rewrite** writes 1 to 10,000 versions into a folder and never overwrites existing files.
-8. **Save** (`Ctrl+S`) stores the spintax as a text file. **Export** (`Ctrl+E`) saves it as a Word document, a web page, Markdown, plain text or with `[spin]` tags (see section 7).
+1. Load, paste or type your article, or have the AI write one (**New article**, section 5).
+2. **Synonyms:** click a word, or select a short phrase. Synonyms appear on the right, grouped by meaning. Click one to put it in place of the word. With an AI key, **✨ Fit this sentence** asks the AI for words that suit the sentence.
+3. **Rewrite article** (`Ctrl+R`) has the AI rewrite the whole article (see section 5).
+4. **AI edit** rewrites only the text you selected.
+5. **Keep exact** lists words and names that must never change, such as brand names and product names. The AI is told to keep them, and a rewrite that drops one is refused.
+6. **Save** (`Ctrl+S`) stores the article as a text file. **Save here** in the library (`Ctrl+Shift+S`) stores it in the project. **Export** (`Ctrl+E`) saves it as a Word document, a web page, Markdown or plain text (see section 7).
 
-Spin syntax: `{a|b|c}`, nested `{a|{b|c}}`, and `\{`, `\}`, `\|`, `\\` for literal characters.
+**Versions.** A library article keeps up to 30 earlier versions, listed under **Versions** in the library panel. Rewrite article adds one automatically ("Before AI rewrite"), and **Keep now** saves the text as it is. Click a version to put it back in the editor (`Ctrl+Z` undoes that).
 
-| Shortcut            | Action                                        |
-| ------------------- | --------------------------------------------- |
-| `Ctrl+O` / `Ctrl+S` | Open / save as text                           |
-| `Ctrl+Shift+S`      | Save to the library                           |
-| `Ctrl+E`            | Export                                        |
-| `Ctrl+Z` / `Ctrl+Y` | Undo / redo (every spin action is one step)   |
-| `Ctrl+Shift+F`      | Fast spin on or off                           |
-| `Tab` / `Shift+Tab` | Next / previous highlighted word (fast spin)  |
-| `F1`                | Spin window next to the cursor (`Esc` closes) |
-| `Ctrl+R`            | Preview a rewritten version                   |
-| `Ctrl+,`            | Settings                                      |
-| `Ctrl+/`            | The full list of shortcuts                    |
+**Old spun articles.** Earlier versions of MagicWords wrote spintax such as `{big|large|huge}`. Spinning has been removed. When you open or paste spun text, each group is replaced by its first option, and MagicWords says so. Articles already in your library were changed the same way the first time this version started; the spun text is kept as a version called "With spins (before spinning was removed)".
+
+| Shortcut            | Action                      |
+| ------------------- | --------------------------- |
+| `Ctrl+O` / `Ctrl+S` | Open / save as text         |
+| `Ctrl+Shift+S`      | Save to the library         |
+| `Ctrl+E`            | Export                      |
+| `Ctrl+R`            | Rewrite the article with AI |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo                 |
+| `Ctrl+,`            | Settings                    |
+| `Ctrl+/`            | The full list of shortcuts  |
 
 On a Mac, use `⌘` where this guide says `Ctrl`.
 
@@ -65,7 +62,7 @@ On a Mac, use `⌘` where this guide says `Ctrl`.
 
 The tabs on the right:
 
-- **Keywords:** set one main keyword and any number of secondary ones. You see uses, density, placement (title, first 100 words, headings, last paragraph) and "kept in N% of versions".
+- **Keywords:** set one main keyword and any number of secondary ones. You see uses, density and placement (title, first 100 words, headings, last paragraph).
 - **SEO:** a 0-100 score with about 20 checks. Each has a fix hint and a "show" button. The Page details form has a search-result preview.
 - **AI search:** a 0-100 score for how well the article suits AI answers, plus Article and FAQ JSON-LD to copy.
 
@@ -84,11 +81,10 @@ The checks read the article's structure from simple Markdown:
 You need your own API key from the company whose models you use: Anthropic (Claude), OpenAI (ChatGPT/GPT models) or Google (Gemini). You only need a key for the companies you pick.
 
 1. **AI settings:** paste each key in its company's box and press **Test the key**. Under **Models**, pick one model for writing and editing and one for quick jobs (titles, synonyms, ideas); they can come from different companies, and a choice takes effect at once. Then set a **monthly limit**, which covers all three companies together. Keys are stored encrypted by your operating system and never shown again. The app refuses any request that would take you over the limit.
-2. **AI edit:** select text, click **AI edit**, choose what to do (paraphrase, simplify, expand and so on) and click **Rewrite**. You see a before/after diff, then choose **Accept**, **Try again** or **Reject**. `Ctrl+Z` undoes an accepted edit. Protected words are kept.
-3. **AI spin:** click **Suggest spins**, untick the alternatives you do not want, then apply the rest. Your original wording always stays first.
+2. **Rewrite article** (`Ctrl+R`, or **AI edit** with nothing selected): choose what to do (paraphrase, simplify, expand, shorten or change the tone) and check the estimated cost. The AI rewrites the article in parts of about 500 words. Each part shows its changes, and the top shows how much of the wording is new. Untick the parts you want to keep as they were, then click **Use the rewrite**. **Try again** asks for another rewrite and **Discard** leaves the article alone. If a part could not be rewritten, it says why and keeps the original text. `Ctrl+Z` undoes the whole rewrite, and a library article also keeps the text from before it as a version.
+3. **AI edit:** select text, click **AI edit**, choose what to do and click **Rewrite**. You see a before/after diff, then choose **Accept**, **Try again** or **Reject**. `Ctrl+Z` undoes an accepted edit. Keep exact words are kept.
 4. **New article:** the wizard takes a brief, suggests 5 titles, proposes an outline, shows the estimated cost, then writes it section by section. It opens in the editor when done. Choose a **Format** in the brief to have the AI follow that format's structure: for example, "Step N" headings for a how-to, or a comparison table first for a comparison. The AI is told never to invent prices, specs or phone numbers for comparisons and local pages.
 5. **Research:** enter a topic to get keyword ideas, search intent and questions. Add the ones you like to the project.
-   **Phrases:** in **My synonyms**, click **✨ Generate with AI**, type a topic (or leave it empty for everyday writing) and pick 25, 50 or 100 phrases. Untick any you do not want, then click **Add … to My synonyms**. Phrases you already have are not suggested again, and alternatives are merged into existing entries.
 6. **Bulk:** paste up to 50 keywords or titles, one per line. Choose a **Format** for the whole run, or add a `format` column to a CSV (for example `how-to`, `list`, `explainer`, `review`, `local`). Check the cost estimate, then run. You can pause, resume or cancel, and failed items can be retried. Each finished article is saved to the library and flagged if it fails the free checks or is too similar to another.
 7. **AI search tab review:** asks the AI for specific weak spots in the article. A suggested fix is applied only if the text has not changed since.
 
@@ -110,17 +106,16 @@ The **Quality** tab gathers everything into one 0-100 score: SEO, AI search, key
 
 ## 7. Export, settings and help
 
-**Export** (toolbar or `Ctrl+E`) saves the article in one of five formats:
+**Export** (toolbar or `Ctrl+E`) saves the article in one of four formats:
 
-| Format        | What you get                                                                                           |
-| ------------- | ------------------------------------------------------------------------------------------------------ |
-| Word          | A .docx with real headings, numbered and bulleted lists, links and tables                              |
-| Web page      | A .html page with the title tag, description and author from the SEO tab's Page details                |
-| Markdown      | A .md file, the text exactly as in the editor                                                          |
-| Plain text    | A .txt without the Markdown marks: `#`, `**` and `[link](url)` become plain words and "text (address)" |
-| `[spin]` tags | The spintax with every `{a\|b}` written as `[spin]a\|b[/spin]`, for tools that use that format         |
+| Format     | What you get                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------ |
+| Word       | A .docx with real headings, numbered and bulleted lists, links and tables                              |
+| Web page   | A .html page with the title tag, description and author from the SEO tab's Page details                |
+| Markdown   | A .md file, the text exactly as in the editor                                                          |
+| Plain text | A .txt without the Markdown marks: `#`, `**` and `[link](url)` become plain words and "text (address)" |
 
-When the article has spins you choose what goes into the file: **a rewritten version** (press "another one" for a different one), **the original wording**, or **the spintax as written**. The preview shows exactly what will be saved. Pictures are not downloaded: a Word file shows "[Image: description]" where a picture goes.
+The preview shows exactly what will be saved. A Word file contains the pictures themselves; a picture that cannot be fetched leaves an "[Image: description]" note. Web page and Markdown exports copy pictures from this computer into a folder next to the file.
 
 **Settings** (toolbar or `Ctrl+,`):
 

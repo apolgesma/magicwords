@@ -78,11 +78,9 @@ export function menuTemplate(o: MenuOptions): MenuItemConstructorOptions[] {
   const tools: MenuItemConstructorOptions = {
     label: '&Tools',
     submenu: [
-      cmd('Fast spin on/off', 'fastSpin', 'CmdOrCtrl+Shift+F'),
-      cmd('Rewrite…', 'rewrite', 'CmdOrCtrl+R'),
-      cmd('Mass rewrite…', 'massRewrite'),
+      cmd('New article with AI…', 'newArticle'),
+      cmd('Rewrite article…', 'rewrite', 'CmdOrCtrl+R'),
       sep,
-      cmd('New article with Claude…', 'newArticle'),
       cmd('AI settings…', 'aiSettings'),
       cmd('Paid checks…', 'paidChecks')
     ]

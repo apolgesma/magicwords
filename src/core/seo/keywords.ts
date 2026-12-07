@@ -1,4 +1,4 @@
-import { containsPhrase, findPhraseRanges, generateOne, parse, createRng } from '../spintax'
+import { containsPhrase, findPhraseRanges } from '../text/phrases'
 import { parseStructure, readableText, type Structure } from '../text/markdown'
 import { wordList } from '../text/readability'
 import type { KeywordInput, PageMeta, TextRange } from './types'
@@ -137,37 +137,4 @@ export function analyzeKeywords(
     }
   }
   return out
-}
-
-export interface KeywordSurvival {
-  keyword: string
-  /** share of sampled versions that still contain the keyword, 0-100 */
-  percent: number
-}
-
-/**
- * Spinning can remove a keyword from some versions. Draw sample versions and report how
- * many still contain each keyword. Seeded so the numbers do not jump around.
- */
-export function keywordSurvival(
-  spun: string,
-  keywords: string[],
-  samples = 300,
-  seed: number | string = 1
-): KeywordSurvival[] {
-  const list = keywords.map((k) => k.trim()).filter(Boolean)
-  if (list.length === 0) return []
-  const nodes = parse(spun).nodes
-  const rng = createRng(seed)
-  const hits = list.map(() => 0)
-  for (let i = 0; i < samples; i++) {
-    const v = generateOne(nodes, rng)
-    list.forEach((k, j) => {
-      if (hasKeyword(v, k)) hits[j] = (hits[j] as number) + 1
-    })
-  }
-  return list.map((keyword, j) => ({
-    keyword,
-    percent: Math.round(((hits[j] as number) / samples) * 100)
-  }))
 }

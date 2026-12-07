@@ -2,10 +2,9 @@
  * What a picture should be about, read from the article around the cursor: the passage to
  * describe, the article's title, and a few words to search photo sites with.
  */
-import { stripSpins } from '../spintax/convert'
 
 export interface ImageContext {
-  /** the selection, or the paragraph the cursor is in (with spins set to their first option) */
+  /** the selection, or the paragraph the cursor is in */
   passage: string
   title: string
   /** words to start a photo search with */
@@ -13,7 +12,7 @@ export interface ImageContext {
 }
 
 const plain = (s: string): string =>
-  stripSpins(s, 'first')
+  s
     .replace(/!\[[^\]\n]*\]\([^)\n]*\)/g, ' ')
     .replace(/\[([^\]\n]+)\]\([^)\n]*\)/g, '$1')
     .replace(/[*_`~>#]+/g, ' ')

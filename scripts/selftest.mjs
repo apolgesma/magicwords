@@ -27,13 +27,11 @@ const EXPECTED_TASKS = [
   'ping',
   'synonyms',
   'edit',
-  'spin',
   'titles',
   'outline',
   'draft',
   'meta',
   'research',
-  'phrases',
   'review',
   'imageprompt'
 ]

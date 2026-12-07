@@ -4,7 +4,9 @@ import { estimateArticle, estimateCost, sectionsForWords } from '../../core/ai/e
 import { formatUsd } from '../../core/ai/models'
 import { FORMATS, formatSections, type ArticleFormat } from '../../core/formats'
 import { FormatSelect } from '../components/FormatSelect'
-import { countWords } from '../../core/spintax'
+import { wordList } from '../../core/text/readability'
+
+const countWords = (s: string): number => wordList(s).length
 import type { AiStatus, Brief, MetaResult, OutlineSection } from '../../shared/api'
 import { AiErrorNote, EstimateLine } from '../components/AiBits'
 import { Modal } from '../components/Modal'

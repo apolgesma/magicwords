@@ -1,5 +1,3 @@
-import { currentOptions, spinAt } from '../../core/spintax/edit'
-
 const WORD = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu
 
 /** 1,234 / 12,345,678 / 1.2e+30 for very large counts */
@@ -49,32 +47,23 @@ export interface Selection {
   text: string
 }
 
-/** What the synonyms panel is about: the word to look up and the range that edits apply to. */
+/** What the synonyms panel is about: the word to look up and the range a replacement goes in. */
 export interface Target {
   word: string
   from: number
   to: number
-  /** options of the spin group this target already is, for check marks (null = plain text) */
-  options: string[] | null
 }
 
+/** The selected word or short phrase, or the word at the cursor. */
 export function computeTarget(text: string, sel: Selection): Target | null {
   if (sel.from !== sel.to) {
-    const group = currentOptions(text, sel.from, sel.to)
-    if (group) {
-      return { word: group.options[0] ?? '', from: sel.from, to: sel.to, options: group.options }
-    }
     const t = sel.text.trim()
-    if (!t || t.length > 80 || /[{}|\n]/.test(t) || t.split(/\s+/).length > 6) return null
-    return { word: t, from: sel.from, to: sel.to, options: null }
-  }
-  const inGroup = spinAt(text, sel.from)
-  if (inGroup) {
-    const g = currentOptions(text, inGroup.start, inGroup.end)
-    if (g) return { word: g.options[0] ?? '', from: g.start, to: g.end, options: g.options }
+    if (!t || t.length > 80 || t.includes('\n') || t.split(/\s+/).length > 6) return null
+    const lead = sel.text.length - sel.text.trimStart().length
+    return { word: t, from: sel.from + lead, to: sel.from + lead + t.length }
   }
   const w = wordAt(text, sel.from)
-  return w ? { word: w.word, from: w.from, to: w.to, options: null } : null
+  return w ? { word: w.word, from: w.from, to: w.to } : null
 }
 
 export function debounce<A extends unknown[]>(

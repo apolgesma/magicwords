@@ -1,10 +1,8 @@
 import Database from 'better-sqlite3'
-import { parseMarTokens, serializeMarTokens } from '../../core/tokens/marFormat'
-import type { Token } from '../../core/tokens/types'
-import type { CustomSynonymSource } from '../../core/thesaurus/types'
 import type { Usage } from '../../core/ai/models'
 import { EMPTY_META, type PageMeta } from '../../core/seo/types'
 import { isArticleFormat } from '../../core/formats'
+import { flattenSpintax, hasSpintax } from '../../core/text/legacySpintax'
 
 /** Keywords with project id 0 apply to every project. */
 export const GLOBAL = 0
@@ -37,6 +35,10 @@ export interface ArticleVersion {
   content: string
   createdAt: string
 }
+/** a kept version without its text, for lists */
+export type VersionSummary = Omit<ArticleVersion, 'content'>
+/** the most versions kept per article; older ones are removed when a new one is added */
+export const MAX_VERSIONS = 30
 export interface Keyword {
   id: number
   projectId: number
@@ -59,16 +61,6 @@ export interface AiUsageSummary {
   costUsd: number
   byTask: Array<{ task: string; calls: number; costUsd: number }>
   byProject: Array<{ projectId: number; costUsd: number }>
-}
-
-export interface Page<T> {
-  total: number
-  items: T[]
-}
-export interface ImportReport {
-  added: number
-  updated: number
-  skipped: number
 }
 
 /** Each entry upgrades the database by one version. Never edit an old entry; append a new one. */
@@ -231,20 +223,7 @@ export interface CheckSpend {
 
 const now = (): string => new Date().toISOString()
 
-function mergeUnique(existing: string[], extra: string[], exclude: string): string[] {
-  const have = new Set([exclude.toLowerCase(), ...existing.map((a) => a.toLowerCase())])
-  const out = [...existing]
-  for (const a of extra) {
-    const k = a.trim().toLowerCase()
-    if (k && !have.has(k)) {
-      have.add(k)
-      out.push(a.trim())
-    }
-  }
-  return out
-}
-
-/** The user's data: projects, articles, keywords, tokens, custom synonyms and settings. */
+/** The user's data: projects, articles and their versions, keywords and settings. */
 export class Library {
   readonly db: Database.Database
 
@@ -254,6 +233,7 @@ export class Library {
     this.db.pragma('foreign_keys = ON')
     try {
       this.migrate()
+      this.flattenOldSpintax()
     } catch (e) {
       this.db.close() // don't leave the file locked (matters on Windows)
       throw e
@@ -273,6 +253,32 @@ export class Library {
         this.db.pragma(`user_version = ${v + 1}`)
       })()
     }
+  }
+
+  /**
+   * Articles saved by older versions can hold spintax ({big|large}). Once, they are turned into
+   * plain wording (the first option of each spin); the spun text is kept as a version.
+   * Returns how many articles changed.
+   */
+  flattenOldSpintax(): number {
+    const DONE = 'spintax_flattened'
+    if (this.getSetting(DONE)) return 0
+    let changed = 0
+    this.db.transaction(() => {
+      const rows = this.db.prepare('SELECT id, content FROM articles').all() as Array<{
+        id: number
+        content: string
+      }>
+      const update = this.db.prepare('UPDATE articles SET content = ? WHERE id = ?')
+      for (const r of rows) {
+        if (!hasSpintax(r.content)) continue
+        this.addVersion(r.id, 'With spins (before spinning was removed)', r.content)
+        update.run(flattenSpintax(r.content), r.id)
+        changed++
+      }
+      this.setSetting(DONE, new Date().toISOString())
+    })()
+    return changed
   }
 
   close(): void {
@@ -561,6 +567,20 @@ export class Library {
     return contents.length
   }
 
+  /** Remove one kept version. */
+  deleteVersion(id: number): void {
+    this.db.prepare('DELETE FROM article_versions WHERE id = ?').run(id)
+  }
+
+  /** Keep only the newest `keep` versions of an article. */
+  pruneVersions(articleId: number, keep: number): void {
+    this.db
+      .prepare(
+        'DELETE FROM article_versions WHERE article_id = ? AND id NOT IN (SELECT id FROM article_versions WHERE article_id = ? ORDER BY id DESC LIMIT ?)'
+      )
+      .run(articleId, articleId, keep)
+  }
+
   getVersion(id: number): ArticleVersion | undefined {
     const r = this.db.prepare('SELECT * FROM article_versions WHERE id = ?').get(id) as
       VersionRow | undefined
@@ -654,190 +674,6 @@ export class Library {
       .all(projectId) as Array<{ keyword: string }>
     return rows.map((r) => r.keyword)
   }
-
-  // ------------------------------------------------------------------ tokens
-
-  allTokens(): Token[] {
-    const rows = this.db
-      .prepare('SELECT phrase, alternatives FROM tokens ORDER BY phrase')
-      .all() as TokenRow[]
-    return rows.map((r) => ({
-      phrase: r.phrase,
-      alternatives: JSON.parse(r.alternatives) as string[]
-    }))
-  }
-
-  tokenCount(): number {
-    return (this.db.prepare('SELECT COUNT(*) AS n FROM tokens').get() as { n: number }).n
-  }
-
-  /** One page of tokens whose phrase or alternatives contain `query` (empty = all). */
-  searchTokens(query: string, limit: number, offset: number): Page<Token> {
-    return this.searchPairs('tokens', 'phrase', 'alternatives', query, limit, offset)
-  }
-
-  private searchPairs(
-    table: 'tokens' | 'custom_synonyms',
-    keyCol: 'phrase' | 'word',
-    valCol: 'alternatives' | 'synonyms',
-    query: string,
-    limit: number,
-    offset: number
-  ): Page<Token> {
-    const like = `%${query.trim().replace(/[\\%_]/g, '\\$&')}%`
-    const where = `WHERE ${keyCol} LIKE ? ESCAPE '\\' OR ${valCol} LIKE ? ESCAPE '\\'`
-    const total = (
-      this.db.prepare(`SELECT COUNT(*) AS n FROM ${table} ${where}`).get(like, like) as {
-        n: number
-      }
-    ).n
-    const rows = this.db
-      .prepare(
-        `SELECT ${keyCol} AS k, ${valCol} AS v FROM ${table} ${where} ORDER BY ${keyCol} LIMIT ? OFFSET ?`
-      )
-      .all(like, like, Math.max(1, Math.min(limit, 500)), Math.max(0, offset)) as Array<{
-      k: string
-      v: string
-    }>
-    return {
-      total,
-      items: rows.map((r) => ({ phrase: r.k, alternatives: JSON.parse(r.v) as string[] }))
-    }
-  }
-
-  getToken(phrase: string): Token | undefined {
-    const r = this.db
-      .prepare('SELECT phrase, alternatives FROM tokens WHERE phrase = ?')
-      .get(phrase) as TokenRow | undefined
-    return r && { phrase: r.phrase, alternatives: JSON.parse(r.alternatives) as string[] }
-  }
-
-  /** Adds a token, or merges the alternatives into an existing one. Returns 'added' or 'updated'. */
-  upsertToken(token: Token): 'added' | 'updated' | 'skipped' {
-    const phrase = token.phrase.trim()
-    if (!phrase) return 'skipped'
-    const existing = this.getToken(phrase)
-    const merged = mergeUnique(existing?.alternatives ?? [], token.alternatives, phrase)
-    if (merged.length === 0) return 'skipped'
-    if (existing) {
-      if (merged.length === existing.alternatives.length) return 'skipped'
-      this.db
-        .prepare('UPDATE tokens SET alternatives = ? WHERE phrase = ?')
-        .run(JSON.stringify(merged), phrase)
-      return 'updated'
-    }
-    this.db
-      .prepare('INSERT INTO tokens (phrase, alternatives) VALUES (?, ?)')
-      .run(phrase, JSON.stringify(merged))
-    return 'added'
-  }
-
-  /** Replace the alternatives of a token outright (used by the token editor). */
-  setToken(phrase: string, alternatives: string[]): void {
-    const alts = mergeUnique([], alternatives, phrase)
-    this.db
-      .prepare(
-        'INSERT INTO tokens (phrase, alternatives) VALUES (?, ?) ON CONFLICT(phrase) DO UPDATE SET alternatives = excluded.alternatives'
-      )
-      .run(phrase.trim(), JSON.stringify(alts))
-  }
-
-  deleteToken(phrase: string): void {
-    this.db.prepare('DELETE FROM tokens WHERE phrase = ?').run(phrase)
-  }
-
-  clearTokens(): void {
-    this.db.prepare('DELETE FROM tokens').run()
-  }
-
-  /** Import a MAR-format token file (`phrase|alt|alt` per line). */
-  importTokens(content: string): ImportReport {
-    const parsed = parseMarTokens(content)
-    const report: ImportReport = { added: 0, updated: 0, skipped: parsed.skipped }
-    this.db.transaction(() => {
-      for (const t of parsed.tokens) report[this.upsertToken(t)]++
-    })()
-    return report
-  }
-
-  exportTokens(): string {
-    return serializeMarTokens(this.allTokens())
-  }
-
-  // -------------------------------------------------------- custom synonyms
-
-  searchCustomSynonyms(query: string, limit: number, offset: number): Page<Token> {
-    return this.searchPairs('custom_synonyms', 'word', 'synonyms', query, limit, offset)
-  }
-
-  listCustomSynonyms(): Token[] {
-    const rows = this.db
-      .prepare('SELECT word, synonyms FROM custom_synonyms ORDER BY word')
-      .all() as Array<{ word: string; synonyms: string }>
-    return rows.map((r) => ({ phrase: r.word, alternatives: JSON.parse(r.synonyms) as string[] }))
-  }
-
-  /** Add synonyms for a word, merging with what is already there. */
-  addCustomSynonyms(word: string, synonyms: string[]): 'added' | 'updated' | 'skipped' {
-    const w = word.trim()
-    if (!w) return 'skipped'
-    const row = this.db.prepare('SELECT synonyms FROM custom_synonyms WHERE word = ?').get(w) as
-      { synonyms: string } | undefined
-    const existing = row ? (JSON.parse(row.synonyms) as string[]) : []
-    const merged = mergeUnique(existing, synonyms, w)
-    if (merged.length === 0 || (row && merged.length === existing.length)) return 'skipped'
-    if (row) {
-      this.db
-        .prepare('UPDATE custom_synonyms SET synonyms = ? WHERE word = ?')
-        .run(JSON.stringify(merged), w)
-      return 'updated'
-    }
-    this.db
-      .prepare('INSERT INTO custom_synonyms (word, synonyms) VALUES (?, ?)')
-      .run(w, JSON.stringify(merged))
-    return 'added'
-  }
-
-  deleteCustomSynonyms(word: string): void {
-    this.db.prepare('DELETE FROM custom_synonyms WHERE word = ?').run(word)
-  }
-
-  clearCustomSynonyms(): void {
-    this.db.prepare('DELETE FROM custom_synonyms').run()
-  }
-
-  /** Add many entries in one transaction, merging with what is already there. */
-  addCustomSynonymsMany(items: Array<{ phrase: string; alternatives: string[] }>): ImportReport {
-    const report: ImportReport = { added: 0, updated: 0, skipped: 0 }
-    this.db.transaction(() => {
-      for (const t of items) report[this.addCustomSynonyms(t.phrase, t.alternatives)]++
-    })()
-    return report
-  }
-
-  importCustomSynonyms(content: string): ImportReport {
-    const parsed = parseMarTokens(content)
-    const report: ImportReport = { added: 0, updated: 0, skipped: parsed.skipped }
-    this.db.transaction(() => {
-      for (const t of parsed.tokens) report[this.addCustomSynonyms(t.phrase, t.alternatives)]++
-    })()
-    return report
-  }
-
-  exportCustomSynonyms(): string {
-    return serializeMarTokens(this.listCustomSynonyms())
-  }
-
-  /** Lets the thesaurus search the user's own synonyms first. */
-  customSource(): CustomSynonymSource {
-    const stmt = this.db.prepare('SELECT synonyms FROM custom_synonyms WHERE word = ?')
-    return {
-      find: (word) => {
-        const row = stmt.get(word) as { synonyms: string } | undefined
-        return row ? (JSON.parse(row.synonyms) as string[]) : []
-      }
-    }
-  }
 }
 
 interface ProjectRow {
@@ -869,11 +705,6 @@ interface KeywordRow {
   kind: KeywordKind
   keyword: string
 }
-interface TokenRow {
-  phrase: string
-  alternatives: string
-}
-
 const toProject = (r: ProjectRow): Project => ({
   id: r.id,
   name: r.name,

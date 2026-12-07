@@ -16,16 +16,6 @@
   --warn: #9a6700;
   --ok: #1a7f4b;
 
-  /* nesting colours for spin groups */
-  --d0: rgba(47, 111, 237, 0.13);
-  --d1: rgba(30, 160, 100, 0.2);
-  --d2: rgba(230, 140, 20, 0.24);
-  --d3: rgba(160, 80, 200, 0.24);
-  --d4: rgba(220, 70, 110, 0.24);
-  --d5: rgba(20, 160, 180, 0.26);
-  --brace: #5a6b86;
-  --spinnable: rgba(255, 196, 0, 0.3);
-  --spinnable-line: #d19a00;
   --kw-line: #8a5cf6;
   --kw-bg: rgba(138, 92, 246, 0.12);
   --kw-main-bg: rgba(138, 92, 246, 0.26);
@@ -45,15 +35,6 @@
     --danger: #ff7b6b;
     --warn: #e3b341;
     --ok: #4cc38a;
-    --d0: rgba(91, 140, 255, 0.2);
-    --d1: rgba(60, 200, 130, 0.22);
-    --d2: rgba(240, 160, 50, 0.24);
-    --d3: rgba(190, 120, 230, 0.26);
-    --d4: rgba(240, 100, 140, 0.26);
-    --d5: rgba(50, 190, 210, 0.26);
-    --brace: #8fa2c4;
-    --spinnable: rgba(255, 200, 40, 0.22);
-    --spinnable-line: #e3b341;
     --kw-line: #b79cff;
     --kw-bg: rgba(183, 156, 255, 0.14);
     --kw-main-bg: rgba(183, 156, 255, 0.3);
@@ -289,47 +270,6 @@ button.tb.primary:hover:not(:disabled),
 .cm-selectionBackground {
   background: rgba(47, 111, 237, 0.3) !important;
 }
-.cm-spin {
-  border-radius: 3px;
-}
-.cm-d0 {
-  background: var(--d0);
-}
-.cm-d1 {
-  background: var(--d1);
-}
-.cm-d2 {
-  background: var(--d2);
-}
-.cm-d3 {
-  background: var(--d3);
-}
-.cm-d4 {
-  background: var(--d4);
-}
-.cm-d5 {
-  background: var(--d5);
-}
-.cm-brace {
-  color: var(--brace);
-  font-weight: 700;
-}
-.cm-sep {
-  color: var(--brace);
-  font-weight: 700;
-  padding: 0 1px;
-}
-.cm-bad {
-  background: rgba(220, 50, 40, 0.35);
-  color: var(--danger);
-  font-weight: 700;
-  outline: 1px solid var(--danger);
-}
-.cm-spinnable {
-  background: var(--spinnable);
-  border-bottom: 2px dotted var(--spinnable-line);
-  border-radius: 2px;
-}
 .cm-misspelled {
   text-decoration: underline wavy var(--danger);
   text-decoration-skip-ink: none;
@@ -342,12 +282,6 @@ button.tb.primary:hover:not(:disabled),
   border-bottom-width: 3px;
   background: var(--kw-main-bg);
   font-weight: 600;
-}
-.remove-mode .cm-content {
-  cursor: crosshair;
-}
-.remove-mode .cm-spin:hover {
-  outline: 2px solid var(--danger);
 }
 
 /* --------------------------------------------------------------- synonyms */
@@ -655,14 +589,6 @@ th {
   border: 1px solid var(--border);
   border-radius: 10px;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.3);
-}
-.spin-popup {
-  width: 360px;
-  max-height: 340px;
-  overflow-y: auto;
-}
-.synonyms.compact {
-  padding: 10px 12px;
 }
 .menu {
   min-width: 180px;
@@ -1137,39 +1063,6 @@ mark.copied {
 }
 .stream-box > div {
   max-height: 32vh;
-}
-
-.spin-list {
-  max-height: 44vh;
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel);
-}
-.spin-row {
-  display: grid;
-  grid-template-columns: auto minmax(90px, 0.6fr) auto 1.6fr;
-  gap: 10px;
-  align-items: baseline;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--border);
-  cursor: pointer;
-  opacity: 0.55;
-}
-.spin-row.on {
-  opacity: 1;
-}
-.spin-row:last-child {
-  border-bottom: none;
-}
-.spin-orig {
-  font-weight: 600;
-}
-.spin-arrow {
-  color: var(--muted);
-}
-.spin-alts {
-  color: var(--text);
 }
 
 .steps {
@@ -1850,4 +1743,31 @@ label.block {
   height: auto;
   display: block;
   margin: 6px 0;
+}
+
+/* ---------------------------------------------------------------- rewrite article */
+.rewrite-score {
+  font-size: 1.05em;
+  margin: 8px 0;
+}
+.rewrite-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rewrite-part {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  opacity: 0.65;
+}
+.rewrite-part.on {
+  opacity: 1;
+  border-color: var(--accent);
+}
+.rewrite-part h4 {
+  margin: 0;
+}
+.library .versions .list-row .muted {
+  font-size: 0.9em;
 }

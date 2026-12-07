@@ -11,19 +11,20 @@ import { formatChecks } from '@core/seo/formatCheck'
 import { runSeoCheck } from '@core/seo/seoCheck'
 import { EMPTY_META } from '@core/seo/types'
 import { parseStructure } from '@core/text/markdown'
-import { stripSpins } from '@core/spintax/convert'
-import { findPlaceholders, fillTemplate } from '@core/spintax/template'
-import { parse } from '@core/spintax/parse'
+import { hasSpintax } from '@core/text/legacySpintax'
 import { draftPrompt, outlinePrompt, titlesPrompt, type Brief } from '@core/ai/prompts'
 import { formatFromCell, parseBulkInput } from '@core/ai/bulkInput'
 import { Library } from '../src/main/db/library'
 import { menuTemplate } from '../src/main/menu'
 
-/** Fill every field with its example, then pick the first option of every spin. */
+/** Fill every field with its example. */
 function sample(f: ArticleFormat): string {
   const values = Object.fromEntries(FORMATS[f].fields.map((x) => [x.name, x.example]))
-  return stripSpins(fillFormat(f, values), 'first')
+  return fillFormat(f, values)
 }
+
+const placeholders = (t: string): string[] =>
+  Array.from(t.matchAll(/\[([^\]]+)\]/g), (m) => m[1] as string)
 
 const brief: Brief = {
   keyword: 'clean a coffee grinder',
@@ -44,14 +45,14 @@ describe('format definitions', () => {
       expect(info.template.startsWith('# ')).toBe(true)
       expect(info.rules.title && info.rules.outline && info.rules.intro).toBeTruthy()
       // every field is used in the template as a [placeholder]
-      const used = findPlaceholders(info.template).map((p) => p.toLowerCase())
+      const used = placeholders(info.template).map((p) => p.toLowerCase())
       for (const field of info.fields) expect(used).toContain(field.name.toLowerCase())
     }
   })
 
-  it('templates are valid spintax with one title and an FAQ', () => {
+  it('templates are plain text with one title and an FAQ', () => {
     for (const f of ARTICLE_FORMATS) {
-      expect(() => parse(FORMATS[f].template)).not.toThrow()
+      expect(hasSpintax(FORMATS[f].template)).toBe(false)
       const s = parseStructure(sample(f))
       expect(s.headings.filter((h) => h.level === 1)).toHaveLength(1)
       expect(s.headings.some((h) => /faq/i.test(h.text))).toBe(true)
@@ -83,11 +84,6 @@ describe('fillFormat', () => {
 
   it('takes values literally, even with $ signs', () => {
     expect(fillFormat('howto', { task: 'save $5 a day' })).toContain('How to save $5 a day')
-  })
-
-  it('leaves [city] for a CSV template to fill', () => {
-    const t = fillFormat('local', { service: 'boiler repair' })
-    expect(fillTemplate(t, { city: 'Leeds' })).toContain('boiler repair in Leeds')
   })
 })
 

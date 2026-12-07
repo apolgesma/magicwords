@@ -7,29 +7,18 @@ import {
   useState,
   type ReactElement
 } from 'react'
-import {
-  addAlternatives,
-  analyze,
-  currentOptions,
-  stripSpins,
-  findPhraseRanges,
-  fromSpinTags,
-  replaceAllSpin,
-  toggleAlternative,
-  unspinAt,
-  validate
-} from '../core/spintax'
+import { findPhraseRanges } from '../core/text/phrases'
+import { matchCase } from '../core/text/case'
+import { flattenSpintax, hasSpintax } from '../core/text/legacySpintax'
 import { keywordForms } from '../core/seo/keywords'
 import { articleSchema, extractFaq, faqSchema, toJsonLdScript } from '../core/seo/schema'
 import { EMPTY_META, type KeywordInput, type PageMeta, type TextRange } from '../core/seo/types'
-import { plainWithMap, toSourceRange } from '../core/spintax/plain'
 import { parseStructure } from '../core/text/markdown'
 import type { SynonymGroup } from '../core/thesaurus/types'
-import type { Token } from '../core/tokens/types'
 import { estimateCost, estimateTokens } from '../core/ai/estimate'
 import { locateExcerpt } from '../core/ai/locate'
 import { formatUsd } from '../core/ai/models'
-import { sentenceRanges } from '../core/text/readability'
+import { sentenceRanges, wordList } from '../core/text/readability'
 import { readIpcError } from '../shared/aiError'
 import type {
   AiStatus,
@@ -39,44 +28,39 @@ import type {
   ChecksStatus,
   Keyword,
   Project,
-  ReviewResult
+  ReviewResult,
+  VersionSummary
 } from '../shared/api'
 import { GeoPanel, SeoPanel } from './components/ChecksPanels'
-import { KeywordsPanel, type CheckMode } from './components/KeywordsPanel'
+import { KeywordsPanel } from './components/KeywordsPanel'
 import { AiReviewPanel, type ReviewFindingView } from './components/AiReviewPanel'
 import { LibraryPanel } from './components/LibraryPanel'
-import { Floating, SpellMenu, type SpellMenuState } from './components/Popups'
+import { SpellMenu, type SpellMenuState } from './components/Popups'
 import { StatusBar } from './components/StatusBar'
-import { Synonyms, type AiSynonymState, type SynonymActions } from './components/SynonymsPanel'
+import { Synonyms, type AiSynonymState } from './components/SynonymsPanel'
 import { Toolbar } from './components/Toolbar'
-import { CombineDialog } from './dialogs/CombineDialog'
 import { ExportDialog } from './dialogs/ExportDialog'
 import { AboutDialog } from './dialogs/AboutDialog'
 import { SettingsDialog } from './dialogs/SettingsDialog'
 import { ShortcutsDialog } from './dialogs/ShortcutsDialog'
 import { IS_MAC } from './lib/shortcuts'
 import { KeywordsDialog } from './dialogs/KeywordsDialog'
-import { MassRewriteDialog } from './dialogs/MassRewriteDialog'
-import { PairListDialog, type PairListApi } from './dialogs/PairListDialog'
-import { RewriteDialog } from './dialogs/RewriteDialog'
 import { AiEditDialog } from './dialogs/AiEditDialog'
+import { ArticleRewriteDialog } from './dialogs/ArticleRewriteDialog'
 import { AiSettingsDialog } from './dialogs/AiSettingsDialog'
-import { AiSpinDialog } from './dialogs/AiSpinDialog'
 import { ArticleWizard, type WizardResult } from './dialogs/ArticleWizard'
 import { FormatDialog, type FormatResult } from './dialogs/FormatDialog'
 import { FORMATS, type ArticleFormat } from '../core/formats'
 import { BulkDialog } from './dialogs/BulkDialog'
 import { ChecksSettingsDialog } from './dialogs/ChecksSettingsDialog'
 import { QualityPanel } from './components/QualityPanel'
-import { AiPhrasePanel } from './components/AiPhrasePanel'
 import { ResearchDialog } from './dialogs/ResearchDialog'
 import { SchemaDialog } from './dialogs/SchemaDialog'
-import { TemplateDialog } from './dialogs/TemplateDialog'
 import { ImageDialog } from './dialogs/ImageDialog'
 import { imageContext, type ImageContext } from '../core/images/context'
 import { insertBlock } from '../core/images/markdown'
 import { Editor } from './editor/Editor'
-import type { EditorCallbacks, EditorController } from './editor/spinEditor'
+import type { EditorCallbacks, EditorController } from './editor/codemirror'
 import { useChecks, type SideTab } from './lib/useChecks'
 import { useJob } from './lib/useJob'
 import {
@@ -89,18 +73,12 @@ import {
 } from './lib/text'
 
 type ModalName =
-  | 'rewrite'
   | 'export'
-  | 'mass'
-  | 'combine'
-  | 'template'
-  | 'tokens'
-  | 'synonyms'
   | 'keywords'
   | 'aiSettings'
   | 'checksSettings'
   | 'aiEdit'
-  | 'aiSpin'
+  | 'aiRewrite'
   | 'wizard'
   | 'research'
   | 'bulk'
@@ -112,11 +90,11 @@ type ModalName =
 
 const WELCOME = `Welcome to MagicWords.
 
-Open an article (Ctrl+O), paste one, or type here. Select a word to see its synonyms on the right and click the ones you like: the word becomes a spin such as {big|large|huge}.
+Paste an article (Ctrl+V), open one (Ctrl+O), or press New article to write one with AI.
 
-Turn on Fast spin to highlight every word that has alternatives. Press Tab to jump to the next one and F1 to open the spin window.
+Rewrite article has the AI rewrite the whole text part by part: you see every change and choose which parts to keep. Select a passage and press AI edit to paraphrase, simplify, expand or shorten just that part. Click a word to see its synonyms on the right.
 
-When you are happy, press Rewrite to preview a version, or Mass rewrite to save hundreds of different articles.`
+The Keywords, SEO, AI search and Quality tabs check the article as you write. Export saves it as Word, a web page, Markdown or plain text.`
 
 const SELFTEST_ARTICLE = `The quick brown fox will take care of the big dog. The big dog likes to recieve visitors.
 
@@ -128,7 +106,7 @@ I brewed three pots of Earl Grey on Tuesday and the second one was the best by f
 
 const SEO_ARTICLE = `# How to Brew Herbal Tea at Home: A Simple Guide
 
-Herbal tea is a caffeine-free drink made by steeping dried herbs, flowers or fruit in hot water. This guide shows you how to {brew|prepare} herbal tea at home in five minutes.
+Herbal tea is a caffeine-free drink made by steeping dried herbs, flowers or fruit in hot water. This guide shows you how to brew herbal tea at home in five minutes.
 
 ### Pick your herbs
 
@@ -158,73 +136,6 @@ No, true herbal infusions are caffeine-free.
 
 Between four and six minutes works for most blends.`
 
-/** the article the tutorial video follows (MW_VIDEO_SHOTS) */
-const VIDEO_ARTICLE = `# Coffee Grinder Guide: Fast, Quiet and Easy to Clean
-
-Our coffee grinder is fast, quiet and easy to clean. It turns whole beans into an even grind for two cups in about ten seconds, and the burrs lift out for a quick rinse.
-
-## Why a fresh grind matters
-
-Ground coffee loses its aroma within minutes. Grinding just before you brew keeps the flavour bright and the crema thick.
-
-## How to clean the grinder
-
-1. Unplug the grinder and empty the hopper.
-2. Lift out the top burr and brush away the old grounds.
-3. Rinse the burr, let it dry, and click it back in place.
-
-## Which grind size should you choose?
-
-Use a fine grind for espresso, a medium grind for filter coffee and a coarse grind for a French press.`
-
-/** the same article after spinning, for the screens that show versions */
-const VIDEO_SPUN = `# Coffee Grinder Guide: Fast, Quiet and Easy to Clean
-
-Our coffee grinder is {fast|quick|speedy}, {quiet|silent|hushed} and {easy|simple} to clean. It {turns|transforms} whole beans into {an even|a uniform|a consistent} grind for two cups in about ten seconds, and the burrs lift out for a {quick|fast|speedy} rinse.
-
-## Why a fresh grind matters
-
-Ground coffee {loses|sheds} its aroma within minutes. Grinding just before you brew keeps the {flavour|taste} {bright|lively} and the crema thick.
-
-## How to clean the grinder
-
-1. Unplug the grinder and empty the hopper.
-2. Lift out the top burr and {brush away|sweep off} the old grounds.
-3. Rinse the burr, let it dry, and click it back in place.
-
-## Which grind size should you choose?
-
-Use a fine grind for espresso, a medium grind for filter coffee and a coarse grind for a French press.`
-
-/** two versions the spun paragraph can produce, and the words that changed in each */
-const VIDEO_VERSIONS: Record<string, { text: string; words: string[] }> = {
-  v1: {
-    text: 'Our coffee grinder is quick, silent and simple to clean. It transforms whole beans into a uniform grind for two cups in about ten seconds, and the burrs lift out for a speedy rinse.',
-    words: ['quick', 'silent', 'simple', 'transforms', 'a uniform', 'speedy']
-  },
-  v2: {
-    text: 'Our coffee grinder is speedy, hushed and easy to clean. It turns whole beans into a consistent grind for two cups in about ten seconds, and the burrs lift out for a fast rinse.',
-    words: ['speedy', 'hushed', 'easy', 'turns', 'a consistent', 'fast']
-  }
-}
-
-const tokenApi: PairListApi = {
-  search: (q, l, o) => window.mw.searchTokens(q, l, o),
-  save: (k, v) => window.mw.saveToken(k, v),
-  remove: (k) => window.mw.deleteToken(k),
-  clear: () => window.mw.clearTokens(),
-  importFile: () => window.mw.importTokensDialog(),
-  exportFile: () => window.mw.exportTokensDialog()
-}
-const synonymApi: PairListApi = {
-  search: (q, l, o) => window.mw.searchCustomSynonyms(q, l, o),
-  save: (k, v) => window.mw.saveCustomSynonyms(k, v),
-  remove: (k) => window.mw.deleteCustomSynonyms(k),
-  clear: () => window.mw.clearCustomSynonyms(),
-  importFile: () => window.mw.importCustomSynonymsDialog(),
-  exportFile: () => window.mw.exportCustomSynonymsDialog()
-}
-
 const errText = (e: unknown): string =>
   (e instanceof Error ? e.message : String(e)).replace(
     /^Error invoking remote method '[^']+': (Error: )?/,
@@ -250,19 +161,17 @@ export function App(): ReactElement {
   const [projectId, setProjectId] = useState(0)
   const [articles, setArticles] = useState<ArticleSummary[]>([])
   const [articleId, setArticleId] = useState<number | null>(null)
+  const [versions, setVersions] = useState<VersionSummary[]>([])
+  /** the article as it was when Rewrite article was opened */
+  const [rewriteText, setRewriteText] = useState('')
   const [recent, setRecent] = useState<string[]>([])
-  const [protectedWords, setProtectedWords] = useState<string[]>([])
 
-  const [fastSpin, setFastSpin] = useState(false)
-  const [removeMode, setRemoveMode] = useState(false)
   const [spell, setSpell] = useState(false)
   const [showLibrary, setShowLibrary] = useState(true)
-  const [fastCount, setFastCount] = useState<number | null>(null)
 
   const [modal, setModal] = useState<ModalName | null>(null)
   /** a format picked in the format dialog for the Claude wizard (cleared when the wizard closes) */
   const [wizardFormat, setWizardFormat] = useState<ArticleFormat | null>(null)
-  const [popup, setPopup] = useState<{ x: number; y: number } | null>(null)
   const [menu, setMenu] = useState<SpellMenuState | null>(null)
   const [toast, setToast] = useState('')
 
@@ -272,15 +181,11 @@ export function App(): ReactElement {
     loading: boolean
     forWord: string | null
   }>({ groups: [], loading: false, forWord: null })
-  const [synKey, setSynKey] = useState(0)
-  const [token, setToken] = useState<Token | null>(null)
 
   const [tab, setTab] = useState<SideTab>('synonyms')
   const [meta, setMeta] = useState<PageMeta>(EMPTY_META)
   const [kwRecords, setKwRecords] = useState<Keyword[]>([])
   const [kwHighlight, setKwHighlight] = useState(true)
-  const [checkMode, setCheckMode] = useState<CheckMode>('original')
-  const [sampleSeed, setSampleSeed] = useState(1)
   const [aiStatus, setAiStatus] = useState<AiStatus | null>(null)
   const [aiReason, setAiReason] = useState('')
   const [checksStatus, setChecksStatus] = useState<ChecksStatus | null>(null)
@@ -312,8 +217,8 @@ export function App(): ReactElement {
   } | null>(null)
 
   // latest values for async code that outlives a render
-  const live = useRef({ fastSpin, spell, projectId })
-  live.current = { fastSpin, spell, projectId }
+  const live = useRef({ spell, projectId })
+  live.current = { spell, projectId }
   const misspelled = useRef(new Set<string>())
 
   const flash = useCallback((m: string) => {
@@ -326,13 +231,8 @@ export function App(): ReactElement {
   // ------------------------------------------------------------ derived values
 
   const deferred = useDeferredValue(text)
-  const stats = useMemo(() => analyze(deferred), [deferred])
-  const problems = useMemo(() => validate(deferred), [deferred])
+  const words = useMemo(() => wordList(deferred).length, [deferred])
   const target = useMemo(() => computeTarget(text, sel), [text, sel])
-  const group = useMemo(
-    () => (target ? currentOptions(text, target.from, target.to) : null),
-    [text, target]
-  )
   const title = titleFromName(fileName)
 
   const keywords: KeywordInput = useMemo(
@@ -342,7 +242,7 @@ export function App(): ReactElement {
     }),
     [kwRecords]
   )
-  const checks = useChecks({ tab, text: deferred, keywords, meta, mode: checkMode, sampleSeed })
+  const checks = useChecks({ tab, text: deferred, keywords, meta })
   const projectName = projects.find((p) => p.id === projectId)?.name ?? ''
 
   // ------------------------------------------------- background scans (editor marks)
@@ -352,16 +252,6 @@ export function App(): ReactElement {
     if (!c) return
     const t = c.getText()
     try {
-      if (live.current.fastSpin) {
-        const ranges = await window.mw.scanSpinnable(t, live.current.projectId)
-        if (
-          c.setSpinnable(
-            ranges.map((r) => ({ from: r.start, to: r.end })),
-            t
-          )
-        )
-          setFastCount(ranges.length)
-      }
       if (live.current.spell) {
         const words = wordsWithRanges(t)
         const bad = new Set(await window.mw.spellCheck([...new Set(words.map((w) => w.word))]))
@@ -379,12 +269,6 @@ export function App(): ReactElement {
   const scheduleScan = useMemo(() => debounce(() => void runScans(), 400), [runScans])
 
   useEffect(() => {
-    ctrl.current?.setFastSpin(fastSpin)
-    if (fastSpin) void runScans()
-    else setFastCount(null)
-  }, [fastSpin, runScans])
-
-  useEffect(() => {
     if (spell) void runScans()
     else {
       misspelled.current = new Set()
@@ -392,8 +276,6 @@ export function App(): ReactElement {
       if (c) c.setMisspelled([], c.getText())
     }
   }, [spell, runScans])
-
-  useEffect(() => ctrl.current?.setRemoveMode(removeMode), [removeMode])
 
   // ------------------------------------------------------------------- library
 
@@ -406,6 +288,13 @@ export function App(): ReactElement {
     )
   }, [])
 
+  const refreshVersions = useCallback(async () => {
+    setVersions(articleId ? await window.mw.listVersions(articleId) : [])
+  }, [articleId])
+  useEffect(() => {
+    void refreshVersions().catch(() => setVersions([]))
+  }, [refreshVersions])
+
   const refreshProject = useCallback(async () => {
     if (projectId === 0) return
     const [arts, kws] = await Promise.all([
@@ -413,7 +302,6 @@ export function App(): ReactElement {
       window.mw.listKeywords(projectId)
     ])
     setArticles(arts)
-    setProtectedWords(kws.filter((k) => k.kind === 'protected').map((k) => k.keyword))
     setKwRecords(kws.filter((k) => k.projectId === projectId))
   }, [projectId])
 
@@ -422,9 +310,6 @@ export function App(): ReactElement {
     void window.mw.recentFiles().then(setRecent)
   }, [refreshProjects, fail])
   useEffect(() => void refreshProject().catch(fail), [refreshProject, fail])
-  useEffect(() => {
-    if (fastSpin) void runScans()
-  }, [protectedWords, projectId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ----------------------------------------------------------------- synonyms
 
@@ -432,7 +317,6 @@ export function App(): ReactElement {
     const word = target?.word
     if (!word) {
       setSyn({ groups: [], loading: false, forWord: null })
-      setToken(null)
       return
     }
     let dead = false
@@ -440,56 +324,28 @@ export function App(): ReactElement {
     setSyn((s) =>
       s.forWord === word ? { ...s, loading: true } : { groups: [], loading: true, forWord: word }
     )
-    setToken((t) => (t?.phrase.toLowerCase() === word.toLowerCase() ? t : null))
     const t = setTimeout(() => {
       void window.mw
         .lookupSynonyms(word)
         .then((groups) => !dead && setSyn({ groups, loading: false, forWord: word }))
-      void window.mw.findToken(word).then((tok) => !dead && setToken(tok))
     }, 120)
     return () => {
       dead = true
       clearTimeout(t)
     }
-  }, [target?.word, synKey])
+  }, [target?.word])
 
-  const edit = useCallback((r: { text: string; selStart: number; selEnd: number }) => {
-    ctrl.current?.applyText(r.text, { from: r.selStart, to: r.selEnd })
-  }, [])
-
-  const synActions: SynonymActions = {
-    toggle: (s) => target && edit(toggleAlternative(text, target.from, target.to, s)),
-    addOwn: (alt) => {
-      if (!target) return
-      edit(addAlternatives(text, target.from, target.to, [alt]))
-      void window.mw.addCustomSynonym(target.word, alt).then(() => setSynKey((k) => k + 1))
-    },
-    replaceAll: () => {
-      if (!group) return
-      const r = replaceAllSpin(text, group.start, group.end, { protectedPhrases: protectedWords })
-      if (r.replaced > 0) ctrl.current?.applyText(r.text, ctrl.current.getSelection())
-      flash(
-        r.replaced > 0
-          ? `Spun ${r.replaced} more occurrence${r.replaced === 1 ? '' : 's'}`
-          : 'No other occurrences found'
-      )
-    },
-    useToken: () => {
-      if (target && token) edit(addAlternatives(text, target.from, target.to, token.alternatives))
-    },
-    saveToken: () => {
-      if (!group || group.options.length < 2) return
-      const [first, ...rest] = group.options as [string, ...string[]]
-      void window.mw
-        .saveToken(first, rest)
-        .then(() => flash(`Saved token “${first}”`))
-        .catch(fail)
-    },
-    unspin: () => {
-      if (!group) return
-      const r = unspinAt(text, group.start + 1)
-      if (r) edit(r)
-    }
+  /** Put a synonym in place of the word, with the word's capitals (one undo step). */
+  const replaceWord = (synonym: string): void => {
+    const c = ctrl.current
+    if (!c || !target) return
+    const full = c.getText()
+    if (full.slice(target.from, target.to) !== target.word) return
+    const word = matchCase(target.word, synonym)
+    c.applyText(full.slice(0, target.from) + word + full.slice(target.to), {
+      from: target.from,
+      to: target.from + word.length
+    })
   }
 
   // ------------------------------------------------- keywords, checks, schema
@@ -521,17 +377,13 @@ export function App(): ReactElement {
     if (!loading.current) setDirty(true)
   }, [])
 
-  /** Show a range of the checked text in the editor (only when the original wording is checked). */
-  const jumpTo = useCallback(
-    (r: TextRange) => {
-      const c = ctrl.current
-      if (!c || !checks?.map) return
-      const src = toSourceRange(checks.map, r.from, r.to)
-      c.setSelection(src.from, src.to)
-      c.focus()
-    },
-    [checks]
-  )
+  /** Show a range of the checked text in the editor. */
+  const jumpTo = useCallback((r: TextRange) => {
+    const c = ctrl.current
+    if (!c) return
+    c.setSelection(r.from, r.to)
+    c.focus()
+  }, [])
 
   // highlight the keywords in the editor
   useEffect(() => {
@@ -553,8 +405,7 @@ export function App(): ReactElement {
   }, [text, keywords, kwHighlight])
 
   const openArticleSchema = useCallback(() => {
-    const plain = plainWithMap(text).text
-    const structure = parseStructure(plain)
+    const structure = parseStructure(text)
     const headline = structure.title ?? title
     const description = meta.metaDescription
     const missing: string[] = []
@@ -582,7 +433,7 @@ export function App(): ReactElement {
   }, [text, title, meta, keywords, checks])
 
   const openFaqSchema = useCallback(() => {
-    const pairs = extractFaq(parseStructure(plainWithMap(text).text)).pairs
+    const pairs = extractFaq(parseStructure(text)).pairs
     const s = faqSchema(pairs)
     if (!s) return flash('No questions with answers found. Add a "## FAQ" section.')
     setSchema({
@@ -608,10 +459,20 @@ export function App(): ReactElement {
       setMeta(m)
       setArticleId(id)
       setDirty(false)
-      setPopup(null)
       ctrl.current?.focus()
     },
     []
+  )
+
+  /** Text from a file or the clipboard: old spintax ({a|b}) becomes its first option. */
+  const loadOutside = useCallback(
+    (t: string, name: string) => {
+      if (!hasSpintax(t)) return loadText(t, name)
+      loadText(flattenSpintax(t), name)
+      setDirty(true)
+      flash('This text had spins such as {a|b}: the first option of each was kept.')
+    },
+    [loadText, flash]
   )
 
   const openFile = useCallback(async () => {
@@ -619,37 +480,37 @@ export function App(): ReactElement {
     try {
       const f = await window.mw.openArticleDialog()
       if (f) {
-        loadText(f.text, f.name)
+        loadOutside(f.text, f.name)
         setRecent(await window.mw.recentFiles())
       }
     } catch (e) {
       fail(e)
     }
-  }, [confirmDiscard, loadText, fail])
+  }, [confirmDiscard, loadOutside, fail])
 
   const openPath = useCallback(
     async (path: string) => {
       if (!confirmDiscard()) return
       try {
         const f = await window.mw.openArticlePath(path)
-        loadText(f.text, f.name)
+        loadOutside(f.text, f.name)
         setRecent(await window.mw.recentFiles())
       } catch (e) {
         fail(e)
       }
     },
-    [confirmDiscard, loadText, fail]
+    [confirmDiscard, loadOutside, fail]
   )
 
   const pasteText = useCallback(async () => {
     try {
       const t = await navigator.clipboard.readText()
       if (!t.trim()) return flash('The clipboard has no text')
-      if (confirmDiscard()) loadText(t.replace(/\r\n?/g, '\n'), 'Pasted text')
+      if (confirmDiscard()) loadOutside(t.replace(/\r\n?/g, '\n'), 'Pasted text')
     } catch {
       flash('Could not read the clipboard. Click in the editor and press Ctrl+V instead.')
     }
-  }, [confirmDiscard, loadText, flash])
+  }, [confirmDiscard, loadOutside, flash])
 
   const saveFile = useCallback(async () => {
     try {
@@ -682,17 +543,6 @@ export function App(): ReactElement {
     }
   }, [articleId, projectId, title, text, meta, projectName, refreshProject, flash, fail])
 
-  const applyTokens = useCallback(async () => {
-    try {
-      const r = await window.mw.applyTokens(ctrl.current?.getText() ?? text, projectId)
-      if (r.applied.length === 0) return flash('No saved tokens match this text')
-      ctrl.current?.applyText(r.text)
-      flash(`Spun ${r.applied.length} phrase${r.applied.length === 1 ? '' : 's'} with saved tokens`)
-    } catch (e) {
-      fail(e)
-    }
-  }, [projectId, text, flash, fail])
-
   // ------------------------------------------------------ editor callbacks / keys
 
   const callbacks: EditorCallbacks = {
@@ -701,12 +551,8 @@ export function App(): ReactElement {
       if (!loading.current) setDirty(true)
     },
     onSelectionChange: setSel,
-    onF1: () => {
-      const co = ctrl.current?.coordsAtSelection()
-      if (co) setPopup({ x: co.left, y: co.bottom + 6 })
-    },
     onNeedScan: () => {
-      if (live.current.fastSpin || live.current.spell) scheduleScan()
+      if (live.current.spell) scheduleScan()
     },
     onContextMenu: (pos, x, y) => {
       if (!live.current.spell) return
@@ -730,7 +576,6 @@ export function App(): ReactElement {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
-        setPopup(null)
         setMenu(null)
         return
       }
@@ -753,9 +598,7 @@ export function App(): ReactElement {
                   ? 'shortcuts'
                   : k === 'r' && !e.shiftKey
                     ? 'rewrite'
-                    : k === 'f' && e.shiftKey
-                      ? 'fastSpin'
-                      : null
+                    : null
       if (!command) return
       e.preventDefault()
       // app shortcuts wait while a window is open, except the list of shortcuts itself
@@ -808,30 +651,13 @@ export function App(): ReactElement {
     }
     const c = ctrl.current as EditorController
     const endTab = new URLSearchParams(location.search).get('end') ?? 'synonyms'
-    const docGroups = (): string[] => c.getText().match(/\{[^{}]*\}/g) ?? []
     try {
       loading.current = true
       c.setText(SELFTEST_ARTICLE)
       loading.current = false
       steps.loaded = c.getText().length
 
-      // fast spin highlights words that have alternatives
-      setFastSpin(true)
-      await until(
-        'fast spin highlights',
-        () => document.querySelectorAll('.cm-spinnable').length > 3
-      )
-      steps.highlighted = [...document.querySelectorAll('.cm-spinnable')]
-        .map((e) => e.textContent)
-        .slice(0, 8)
-
-      // Tab goes to the next highlighted word, and the synonyms panel follows
-      c.setSelection(0, 0)
-      steps.tabMoved = c.stepSpinnable(1)
-      steps.tabWord = c.view.state.sliceDoc(c.getSelection().from, c.getSelection().to)
-      await until('synonym chips', () => document.querySelectorAll('.syn-chip').length > 0)
-
-      // click a synonym: the word becomes a spin group
+      // the synonyms panel follows the cursor; clicking a synonym replaces the word
       c.setSelection(4, 9) // "quick"
       await until(
         'chips for quick',
@@ -841,47 +667,19 @@ export function App(): ReactElement {
       )
       const chips = [...document.querySelectorAll<HTMLElement>('.syn-chip')]
       steps.chipCount = chips.length
+      const picked = chips[0]?.textContent ?? ''
       chips[0]?.click()
-      await until('group created', () => docGroups().some((g) => g.startsWith('{quick|')))
-      chips[1]?.click()
-      await until('second alternative', () => docGroups().some((g) => g.split('|').length === 3))
-      steps.group = docGroups()[0]
+      await until('word replaced', () => c.getText().startsWith(`The ${picked} brown fox`))
+      steps.replaced = c.getText().slice(0, 30)
+      if (/[{}|]/.test(c.getText())) throw new Error('a synonym click made a spin group')
+      // a word with a capital keeps it
+      c.setSelection(0, 3) // "The"
       await until(
-        'chip marked as chosen',
-        () => document.querySelectorAll('.syn-chip.on').length >= 2
+        'chips for The',
+        () => document.querySelector('.synonyms strong')?.textContent === 'The'
       )
-
-      // Replace all spins the other "quick" too
-      const replaceAll = [
-        ...document.querySelectorAll<HTMLButtonElement>('.syn-actions button')
-      ].find((b) => b.textContent === 'Replace all')
-      replaceAll?.click()
-      await until(
-        'replace all',
-        () =>
-          docGroups().filter((g) => g.startsWith('{quick|') || g.startsWith('{Quick|')).length === 2
-      )
-      steps.afterReplaceAll = docGroups().length
-
-      // protected words are respected
-      steps.stats = analyze(c.getText()).spinGroups
-
-      // click-to-remove: Ctrl+click removes one option, plain click the whole group
-      const firstGroupPos = c.getText().indexOf('{') + 1
-      c.removeAt(firstGroupPos, true)
-      steps.afterOptionRemoved = docGroups()[0]
-      c.removeAt(c.getText().indexOf('{') + 1, false)
-      steps.afterUnspin = docGroups().length
-
-      // undo restores it
-      steps.undone = c.undo()
-      steps.afterUndo = docGroups().length
-      steps.afterUndoFirst = docGroups()[0]
-      c.undo()
-      steps.afterUndo2 = docGroups()[0]
-      c.redo()
-      c.redo()
-      steps.afterRedo = docGroups().length
+      await wait(200)
+      steps.undone = c.undo() && c.getText() === SELFTEST_ARTICLE
 
       // spell check underlines the typo
       setSpell(true)
@@ -918,40 +716,25 @@ export function App(): ReactElement {
           ![...document.querySelectorAll('.cm-misspelled')].some((e) => e.textContent === 'recieve')
       )
 
-      // dialogs open with real content
-      setModal('rewrite')
-      await until('rewrite preview', () => document.querySelector('.modal .preview'))
-      steps.rewrite = document.querySelector('.modal .preview')?.textContent?.slice(0, 60)
+      // the export dialog opens at once and remembers the format chosen
       const exportOpened = performance.now()
       setModal('export')
-      const tagsBtn = await until('export formats', () =>
+      const plainBtn = await until('export formats', () =>
         [...document.querySelectorAll<HTMLButtonElement>('.modal .seg button')].find(
-          (b) => b.textContent === '[spin] tags'
+          (b) => b.textContent === 'Plain text'
         )
       )
       steps.exportOpenMs = Math.round(performance.now() - exportOpened)
-      tagsBtn.click()
+      plainBtn.click()
       await until('export text', () =>
         (document.querySelector('.export-text') as HTMLTextAreaElement | null)?.value.includes(
-          '[spin]'
+          'quick brown fox'
         )
       )
-      steps.export = (document.querySelector('.export-text') as HTMLTextAreaElement).value.slice(
-        0,
-        60
-      )
-      setModal('tokens')
-      await until('token dialog', () => document.querySelector('.modal .pager'))
       setModal(null)
       await wait(100)
 
       // ---- the real key bindings and mouse handlers, not just the controller methods
-      const content = document.querySelector('.cm-content') as HTMLElement
-      const key = (k: string): void => {
-        content.dispatchEvent(
-          new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })
-        )
-      }
       const setInput = (el: HTMLInputElement, value: string): void => {
         const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
         setter?.call(el, value)
@@ -962,114 +745,26 @@ export function App(): ReactElement {
           b.textContent?.includes(label)
         ) as HTMLButtonElement
 
-      await until(
-        'highlights after edits',
-        () => document.querySelectorAll('.cm-spinnable').length > 2
-      )
-      c.setSelection(0, 0)
-      c.focus()
-      key('Tab')
-      const tabbed = c.view.state.sliceDoc(c.getSelection().from, c.getSelection().to)
-      steps.realTab = tabbed
-      if (!tabbed) throw new Error('Tab key did not select a highlighted word')
-      key('Tab')
-      steps.realTab2 = c.view.state.sliceDoc(c.getSelection().from, c.getSelection().to)
-      key('Tab')
-      await until('synonyms for the tabbed word', () => {
-        const w = c.view.state.sliceDoc(c.getSelection().from, c.getSelection().to)
-        return (
-          w &&
-          document.querySelector('.synonyms strong')?.textContent === w &&
-          document.querySelector('.syn-chip')
-        )
-      })
-      key('F1')
-      await until('F1 popup', () => document.querySelector('.spin-popup .syn-chip'))
-      steps.popupChips = document.querySelectorAll('.spin-popup .syn-chip').length
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-      await until('popup closed', () => !document.querySelector('.spin-popup'))
-
-      // remove mode: a real mouse press on a spin removes it
-      const before = docGroups().length
-      button('Remove spins').click()
-      await until('remove mode on', () => c.view.dom.classList.contains('remove-mode'))
-      const inside = c.getText().indexOf('{') + 2
-      const at0 = c.view.coordsAtPos(inside)
-      if (!at0) throw new Error('no coordinates for the spin')
-      content.dispatchEvent(
-        new MouseEvent('mousedown', {
-          bubbles: true,
-          cancelable: true,
-          button: 0,
-          clientX: at0.left + 1,
-          clientY: (at0.top + at0.bottom) / 2
-        })
-      )
-      await until('spin removed by mouse', () => docGroups().length === before - 1)
-      steps.mouseRemoved = `${before} -> ${docGroups().length}`
-      button('Remove spins').click()
-      await until('remove mode off', () => !c.view.dom.classList.contains('remove-mode'))
-
-      // protected words: protecting "fox" takes it out of fast spin
-      await until('fox highlighted', () =>
-        [...document.querySelectorAll('.cm-spinnable')].some((e) => e.textContent === 'fox')
-      )
-      button('Protected').click()
-      await until('protected dialog', () =>
-        document.querySelector('input[aria-label="Word to protect"]')
+      // Keep exact: a word added to the list is shown in it
+      button('Keep exact').click()
+      await until('keep exact dialog', () =>
+        document.querySelector('input[aria-label="Word to keep exact"]')
       )
       setInput(
-        document.querySelector('input[aria-label="Word to protect"]') as HTMLInputElement,
+        document.querySelector('input[aria-label="Word to keep exact"]') as HTMLInputElement,
         'fox'
       )
       await wait(50)
       ;(document.querySelector('.modal button.primary') as HTMLButtonElement).click()
-      await until('protected word listed', () =>
+      await until('kept word listed', () =>
         [...document.querySelectorAll('.modal .list-row strong')].some(
           (e) => e.textContent === 'fox'
         )
       )
       setModal(null)
-      await until(
-        'fox no longer highlighted',
-        () => ![...document.querySelectorAll('.cm-spinnable')].some((e) => e.textContent === 'fox')
-      )
-      steps.protectedWorks = true
+      steps.keepExactWorks = true
 
-      // mass rewrite end to end (the test build picks the output folder without a dialog)
-      loading.current = true
-      c.setText(
-        'The {quick|fast|rapid|speedy} brown {fox|animal|creature} {jumps|leaps|hops} over the {lazy|sleepy|tired} dog.'
-      )
-      loading.current = false
-      button('Mass rewrite').click()
-      await until('mass dialog', () => document.querySelector('.modal input[type="number"]'))
-      button('Choose folder').click()
-      await until(
-        'folder chosen',
-        () => !document.querySelector('.mass-run .path')?.textContent?.includes('No folder')
-      )
-      setInput(document.querySelector('.modal input[type="number"]') as HTMLInputElement, '5')
-      await wait(50)
-      ;(document.querySelector('.modal footer button.primary') as HTMLButtonElement).click()
-      await until('mass run finished', () => document.querySelector('.mass-run .result'), 15000)
-      steps.massResult = document.querySelector('.mass-run .result')?.textContent
-      setModal(null)
-
-      // the other dialogs open
-      for (const [name, label] of [
-        ['template', 'CSV template'],
-        ['combine', 'Combine articles']
-      ] as const) {
-        setModal(name)
-        await until(`${name} dialog`, () =>
-          [...document.querySelectorAll('.modal h2')].some((h) => h.textContent === label)
-        )
-        setModal(null)
-      }
-      await wait(100)
-
-      // ================= Phase 3: keywords, SEO, AI search, uniqueness
+      // ================= keywords, SEO, AI search
       const tabButton = (label: string): HTMLButtonElement =>
         [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
           (b) => b.textContent === label
@@ -1170,30 +865,6 @@ export function App(): ReactElement {
       )
       steps.jumpedTo = c.view.state.sliceDoc(c.getSelection().from, c.getSelection().to)
 
-      // checking a sample version works too, but cannot jump
-      const modeSelect = document.querySelector(
-        'select[aria-label="What to check"]'
-      ) as HTMLSelectElement
-      const selectSetter = Object.getOwnPropertyDescriptor(
-        HTMLSelectElement.prototype,
-        'value'
-      )?.set
-      selectSetter?.call(modeSelect, 'sample')
-      modeSelect.dispatchEvent(new Event('change', { bubbles: true }))
-      await until('sample mode', () =>
-        [...document.querySelectorAll<HTMLButtonElement>('.mode-switch button')].some(
-          (b) => b.textContent === 'New sample'
-        )
-      )
-      await until(
-        'jump disabled',
-        () =>
-          (document.querySelector('.check button.link') as HTMLButtonElement | null)?.disabled ===
-          true
-      )
-      selectSetter?.call(modeSelect, 'original')
-      modeSelect.dispatchEvent(new Event('change', { bubbles: true }))
-
       // AI search tab and the two schema dialogs
       tabButton('AI search').click()
       await until(
@@ -1244,38 +915,7 @@ export function App(): ReactElement {
         () => !document.querySelector('textarea[aria-label="Schema markup"]')
       )
 
-      // mass rewrite with a minimum difference: the report appears
       tabButton('Synonyms').click()
-      loading.current = true
-      c.setText(
-        'The {quick|fast|rapid|speedy} brown {fox|animal|creature} {jumps|leaps|hops} over the {lazy|sleepy|tired} dog.'
-      )
-      loading.current = false
-      button('Mass rewrite').click()
-      await until('mass dialog again', () => document.querySelector('.modal input[type="number"]'))
-      button('Choose folder').click()
-      await until(
-        'folder chosen again',
-        () => !document.querySelector('.mass-run .path')?.textContent?.includes('No folder')
-      )
-      const numbers = document.querySelectorAll<HTMLInputElement>('.modal input[type="number"]')
-      setInput(numbers[0] as HTMLInputElement, '3')
-      setInput(numbers[1] as HTMLInputElement, '10')
-      await wait(50)
-      ;(document.querySelector('.modal footer button.primary') as HTMLButtonElement).click()
-      await until('mass run with report', () => document.querySelector('.uniq-report'), 15000)
-      steps.uniquenessReport = document.querySelector('.uniq-report')?.textContent?.slice(0, 120)
-      setModal(null)
-
-      // single rewrite shows how much is new
-      setModal('rewrite')
-      await until('rewrite uniqueness', () =>
-        document.querySelector('.modal')?.textContent?.includes('of the wording is new')
-      )
-      steps.rewriteUniqueness = document
-        .querySelector('.modal .muted:last-of-type')
-        ?.textContent?.slice(0, 80)
-      setModal(null)
       await wait(100)
 
       // ================= Phase 4: AI (Claude). The service is a stand-in started by the self-test.
@@ -1404,28 +1044,45 @@ export function App(): ReactElement {
       for (const k of await window.mw.listKeywords(pid))
         if (k.kind === 'protected' && k.keyword === 'fox') await window.mw.removeKeyword(k.id)
 
-      // 5. AI spin of the whole article: review the suggestions, untick one, apply
-      load('The quick fox helps the big dog. The farmer is happy to see the fox.')
-      c.setSelection(0, 0)
-      toolbarBtn('AI spin').click()
-      await until('spin dialog', () => modalHas('AI spin') && modalBtn('Suggest spins'))
-      modalBtn('Suggest spins').click()
-      await until('spin suggestions', () => document.querySelectorAll('.spin-row').length >= 3)
-      const rows = document.querySelectorAll('.spin-row').length
-      steps.spinSuggestions = [...document.querySelectorAll('.spin-row')].map((r) =>
-        r.textContent?.replace(/\s+/g, ' ').trim()
-      )
-      ;(document.querySelector('.spin-row input') as HTMLInputElement).click() // untick the first
-      await until('one less selected', () => modalBtn(`Apply ${rows - 1} spins`))
-      modalBtn(`Apply ${rows - 1} spins`).click()
-      await until('spins applied', () => docGroups().length === rows - 1)
-      steps.aiSpinText = c.getText()
-      if (validate(c.getText()).length > 0) throw new Error('AI spin produced invalid spintax')
-      if (
-        stripSpins(c.getText()) !==
-        'The quick fox helps the big dog. The farmer is happy to see the fox.'
-      )
-        throw new Error('AI spin changed the original wording')
+      // 4b. Rewrite article: three parts, keep two, the original is kept as a version
+      {
+        const para = (n: number): string =>
+          Array.from(
+            { length: 40 },
+            (_, i) => `Paragraph ${n} line ${i + 1}: the quick fox helps the big dog.`
+          ).join(' ')
+        const article = [para(1), para(2), para(3)].join('\n\n')
+        load(article)
+        await saveToLibrary()
+        await until('saved for versions', () =>
+          [...document.querySelectorAll('.library button')].some((b) =>
+            b.textContent?.startsWith('Keep now')
+          )
+        )
+        c.setSelection(0, 0)
+        toolbarBtn('Rewrite article').click()
+        await until('rewrite dialog', () => modalHas('Rewrite article') && modalBtn('Rewrite'))
+        steps.rewriteKeepsNote = modalHas('kept as a version')
+        modalBtn('Rewrite').click()
+        await until('rewrite parts', () => document.querySelectorAll('.rewrite-part').length === 3)
+        steps.rewriteScore = document.querySelector('.rewrite-score')?.textContent
+        const boxes = document.querySelectorAll<HTMLInputElement>('.rewrite-part input')
+        ;(boxes[1] as HTMLInputElement).click()
+        await until('part 2 unticked', () => modalHas('2 of 3 parts used'))
+        modalBtn('Use 2 of 3 parts').click()
+        await until('rewrite used', () => !document.querySelector('.modal'))
+        const after = c.getText().split('\n\n')
+        steps.rewriteParts = after.map((p) => p.includes('swift'))
+        if (after.length !== 3 || !after[0]?.includes('swift') || after[1] !== para(2))
+          throw new Error(`the rewrite was not applied part by part: ${steps.rewriteParts}`)
+        await until('original kept as a version', () =>
+          [...document.querySelectorAll('.library .versions button')].some((b) =>
+            b.textContent?.startsWith('Before AI rewrite')
+          )
+        )
+        steps.rewriteVersion = true
+        steps.rewriteUndone = c.undo() && c.getText() === article
+      }
 
       // 6. synonyms that fit the sentence
       load('The quick fox ran.')
@@ -1443,7 +1100,7 @@ export function App(): ReactElement {
           (e) => e.textContent === 'swift'
         ) as HTMLElement
       ).click()
-      await until('claude synonym applied', () => c.getText().includes('{quick|swift}'))
+      await until('AI synonym applied', () => c.getText() === 'The swift fox ran.')
       steps.aiSynonym = c.getText()
 
       // 7. the article wizard, start to finish
@@ -1527,40 +1184,6 @@ export function App(): ReactElement {
         )
       )
         throw new Error('the idea was not saved as a keyword')
-      await closeModal()
-
-      // 8b. My synonyms: generate phrases with AI, untick one, add the rest
-      toolbarBtn('My synonyms').click()
-      await until(
-        'synonyms dialog',
-        () => modalHas('My synonyms') && modalBtn('✨ Generate with AI')
-      )
-      modalBtn('✨ Generate with AI').click()
-      await until('phrase panel', () => modalBtn('Generate'))
-      setInput(
-        document.querySelector('input[aria-label="Topic"]') as HTMLInputElement,
-        'home improvement'
-      )
-      await wait(50)
-      modalBtn('Generate').click()
-      await until('phrases listed', () => document.querySelectorAll('.ai-phrase-row').length >= 3)
-      const phraseRows = [...document.querySelectorAll<HTMLLabelElement>('.ai-phrase-row')]
-      const dropped = phraseRows[1]?.querySelector('strong')?.textContent ?? ''
-      ;(phraseRows[1]?.querySelector('input') as HTMLInputElement).click()
-      const addBtn = await until('add button', () =>
-        [...document.querySelectorAll<HTMLButtonElement>('.modal button')].find((b) =>
-          /^Add \d+ to My synonyms$/.test(b.textContent ?? '')
-        )
-      )
-      steps.phrasesAddLabel = addBtn.textContent
-      addBtn.click()
-      await until('phrases added', () => modalHas('Added '))
-      const savedPhrases = (await window.mw.searchCustomSynonyms('', 500, 0)).items
-      steps.phrasesSaved = savedPhrases.length
-      if (!savedPhrases.some((t) => t.phrase === 'in order to'))
-        throw new Error('the generated phrases were not saved')
-      if (savedPhrases.some((t) => t.phrase === dropped))
-        throw new Error('an unticked phrase was saved')
       await closeModal()
 
       // 9. Claude's review: show it, then apply a rewrite
@@ -2018,20 +1641,15 @@ export function App(): ReactElement {
       // 23. export in every format (the files are checked by the main process afterwards)
       press('e')
       await until('export dialog', () => segBtn('Word'))
-      // the dialog opens on the format used last ([spin] tags, from the Phase 2 steps)
-      if (!segBtn('[spin] tags').classList.contains('on'))
+      // the dialog opens on the format used last (Plain text, from the first steps)
+      if (!segBtn('Plain text').classList.contains('on'))
         throw new Error('the export dialog did not remember the last format')
-      segBtn('Word').click()
-      await wait(50)
-      if (!document.querySelector('.export-content'))
-        throw new Error('a spun article should offer a choice of what to export')
       const exported: string[] = []
       for (const [label, ext] of [
         ['Word', '.docx'],
         ['Web page', '.html'],
         ['Markdown', '.md'],
-        ['Plain text', '.txt'],
-        ['[spin] tags', '-spin-tags.txt']
+        ['Plain text', '.txt']
       ] as const) {
         segBtn(label).click()
         await wait(80)
@@ -2149,7 +1767,15 @@ export function App(): ReactElement {
       )
       await closeModal()
       setMeta(EMPTY_META)
-      load(SEO_ARTICLE)
+
+      // text spun by older versions comes in as its first option, and the writer is told
+      loadOutside('A {big|large|{huge|vast}} dog \\{not a spin\\}.', 'Old spun text')
+      await until('spun text flattened', () => c.getText() === 'A big dog {not a spin}.')
+      steps.legacyFlattened = await until('flatten note', () =>
+        document.querySelector('.toast')?.textContent?.includes('first option of each was kept')
+      )
+      loadText(SEO_ARTICLE, 'Untitled')
+      setToast('')
 
       // end states for screenshots (MW_END_TAB=export, settings, about, licences, shortcuts, formats, dark, light)
       if (
@@ -2177,7 +1803,19 @@ export function App(): ReactElement {
           await until('screen', () => document.querySelector('.modal'))
         }
         await wait(700)
-        return { ok: true, steps, expectMassFiles: 8 }
+        return { ok: true, steps }
+      }
+
+      // end state for a screenshot of Rewrite article with its parts (MW_END_TAB=rewrite)
+      if (endTab === 'rewrite') {
+        tabButton('Synonyms').click()
+        load(SEO_ARTICLE)
+        c.setSelection(0, 0)
+        toolbarBtn('Rewrite article').click()
+        await until('rewrite dialog', () => modalHas('Rewrite article') && modalBtn('Rewrite'))
+        modalBtn('Rewrite').click()
+        await until('rewrite parts', () => document.querySelector('.rewrite-part'))
+        await wait(300)
       }
 
       // end states for screenshots of the image dialog (MW_END_TAB=images-stock, images-ai)
@@ -2215,7 +1853,7 @@ export function App(): ReactElement {
           await until('picture made', () => document.querySelector('.modal img.made'), 15000)
         }
         await wait(700)
-        return { ok: true, steps, expectMassFiles: 8 }
+        return { ok: true, steps }
       }
 
       // end states for screenshots of the Quality tab and its dialogs (MW_END_TAB=quality, checks-settings)
@@ -2229,10 +1867,10 @@ export function App(): ReactElement {
           await until('quality tab shown', () => document.querySelector('.quality'))
         }
         await wait(700)
-        return { ok: true, steps, expectMassFiles: 8 }
+        return { ok: true, steps }
       }
 
-      // end states for screenshots of the AI dialogs (MW_END_TAB=ai-settings, ai-edit, ai-spin, ai-bulk, ai-wizard)
+      // end states for screenshots of the AI dialogs (MW_END_TAB=ai-settings, ai-edit, ai-bulk, ai-wizard)
       if (endTab.startsWith('ai-')) {
         tabButton('Synonyms').click()
         load(
@@ -2247,12 +1885,6 @@ export function App(): ReactElement {
           await until('edit dialog', () => modalHas('AI edit') && modalBtn('Rewrite'))
           modalBtn('Rewrite').click()
           await until('diff', () => document.querySelector('.diff-pair ins'))
-        } else if (endTab === 'ai-spin') {
-          c.setSelection(0, 0)
-          toolbarBtn('AI spin').click()
-          await until('spin dialog', () => modalHas('AI spin') && modalBtn('Suggest spins'))
-          modalBtn('Suggest spins').click()
-          await until('rows', () => document.querySelectorAll('.spin-row').length >= 3)
         } else if (endTab === 'ai-bulk') {
           toolbarBtn('Bulk').click()
           await until('bulk table', () => document.querySelector('.bulk-table'))
@@ -2273,7 +1905,7 @@ export function App(): ReactElement {
           await until('outline', () => document.querySelectorAll('.outline-card').length === 6)
         }
         await wait(700)
-        return { ok: true, steps, expectMassFiles: 8 }
+        return { ok: true, steps }
       }
 
       if (endTab !== 'synonyms') {
@@ -2283,14 +1915,14 @@ export function App(): ReactElement {
         tabButton(endTab === 'geo' ? 'AI search' : endTab === 'seo' ? 'SEO' : 'Keywords').click()
         await until('final panel', () => document.querySelector('.score, .kw-card'))
         await wait(700)
-        return { ok: true, steps, expectMassFiles: 8 }
+        return { ok: true, steps }
       }
 
       // leave a tidy state for the screenshot
       tabButton('Synonyms').click()
       loading.current = true
       c.setText(
-        'The {quick|fast|rapid} brown fox will {take care of|look after} the big dog. The big dog likes to recieve {visitors|guests}.\n\nEvery morning the {quick|fast} fox {helps|assists} the old farmer, and the farmer is {happy|glad} to see the fox.'
+        'The quick brown fox will take care of the big dog. The big dog likes to receive visitors.\n\nEvery morning the fox helps the old farmer, and the farmer is happy to see the fox.'
       )
       loading.current = false
       await wait(200)
@@ -2301,350 +1933,15 @@ export function App(): ReactElement {
         () => document.querySelector('.synonyms strong')?.textContent === 'big'
       )
       await wait(500)
-      return { ok: true, steps, expectMassFiles: 8 }
+      return { ok: true, steps }
     } catch (e) {
       return { ok: false, error: String(e), steps }
     }
   }
-  // ------------------------------------------------- tutorial video screens (MW_VIDEO_SHOTS)
-
-  /** Puts the app in the state one shot of the tutorial video shows. Steps run in order. */
-  const videoHook = useRef<(step: string) => Promise<unknown>>(async () => null)
-  videoHook.current = async (step) => {
-    const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
-    const until = async <T,>(label: string, fn: () => T | null | false | undefined): Promise<T> => {
-      const t0 = Date.now()
-      while (Date.now() - t0 < 8000) {
-        const v = fn()
-        if (v) return v
-        await wait(40)
-      }
-      throw new Error(`timed out waiting for: ${label}`)
-    }
-    const c = ctrl.current as EditorController
-    const load = (t: string): void => {
-      loading.current = true
-      c.setText(t)
-      loading.current = false
-      setDirty(false)
-    }
-    const tab = (label: string): void =>
-      [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-        .find((b) => b.textContent === label)
-        ?.click()
-    const setInput = (el: HTMLInputElement, value: string): void => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, value)
-      el.dispatchEvent(new Event('input', { bubbles: true }))
-    }
-    const button = (scope: string, label: string): HTMLButtonElement | undefined =>
-      [...document.querySelectorAll<HTMLButtonElement>(`${scope} button`)].find(
-        (b) => b.textContent?.trim() === label
-      )
-    const closeModal = async (): Promise<void> => {
-      if (!document.querySelector('.modal')) return
-      setModal(null)
-      await until('dialog closed', () => !document.querySelector('.modal'))
-    }
-    const select = (needle: string, from = 0): void => {
-      const at = c.getText().indexOf(needle, from)
-      if (at < 0) throw new Error(`"${needle}" is not in the text`)
-      c.setSelection(at, at + needle.length)
-    }
-    const para = (): number => c.getText().indexOf('Our coffee grinder')
-
-    const projectAdd = (): HTMLButtonElement | undefined =>
-      document
-        .querySelector('input[placeholder="Project name"]')
-        ?.parentElement?.querySelector('button') ?? undefined
-
-    switch (step) {
-      case 'proj0':
-        // a fresh install: the app made "My first project"
-        await window.mw.saveAppSettings({ theme: 'light' })
-        await until('light theme', () => !matchMedia('(prefers-color-scheme: dark)').matches)
-        await closeModal()
-        setFastSpin(false)
-        tab('Synonyms')
-        load('')
-        break
-      case 'proj1': {
-        // the + button opens a name box; the writer types the project's name
-        document.querySelector<HTMLButtonElement>('button[title="New project"]')?.click()
-        const name = await until('name box', () =>
-          document.querySelector<HTMLInputElement>('input[placeholder="Project name"]')
-        )
-        setInput(name, 'Coffee grinder')
-        await until('add enabled', () => projectAdd()?.disabled === false)
-        break
-      }
-      case 'start':
-        projectAdd()?.click()
-        await until(
-          'project created',
-          () =>
-            document.querySelector<HTMLSelectElement>('select')?.selectedOptions[0]?.textContent ===
-            'Coffee grinder'
-        )
-        break
-      case 'pasted':
-        load(VIDEO_ARTICLE)
-        c.setSelection(0, 0)
-        break
-      case 'word':
-        select('fast', para())
-        await until(
-          'chips for fast',
-          () =>
-            document.querySelector('.synonyms strong')?.textContent === 'fast' &&
-            document.querySelector('.syn-chip')
-        )
-        break
-      case 'spun': {
-        const chips = [...document.querySelectorAll<HTMLElement>('.syn-chip')]
-        const pick = ['quick', 'speedy']
-          .map((w) => chips.find((e) => e.textContent?.trim() === w))
-          .filter((e): e is HTMLElement => !!e)
-        const use = pick.length === 2 ? pick : chips.slice(0, 2)
-        for (const [i, chip] of use.entries()) {
-          chip.click()
-          await until('alternative added', () =>
-            c
-              .getText()
-              .match(/\{[^{}]*\}/g)
-              ?.some((g) => g.split('|').length === i + 2)
-          )
-        }
-        break
-      }
-      case 'fastspin':
-        c.setSelection(0, 0)
-        setFastSpin(true)
-        await until('highlights', () => document.querySelectorAll('.cm-spinnable').length > 5)
-        break
-      case 'tab1':
-      case 'tab2': {
-        if (step === 'tab1') {
-          // start after the spin group, as if the writer had just made it
-          const g = c.getText().indexOf('}', para()) + 1
-          c.setSelection(g, g)
-        }
-        c.stepSpinnable(1)
-        const w = c.view.state.sliceDoc(c.getSelection().from, c.getSelection().to)
-        await until(
-          'synonyms follow',
-          () =>
-            document.querySelector('.synonyms strong')?.textContent === w &&
-            document.querySelector('.syn-chip')
-        )
-        break
-      }
-      case 'export2':
-        ;[...document.querySelectorAll<HTMLButtonElement>('.modal button')]
-          .find((b) => b.textContent?.trim() === 'another one')
-          ?.click()
-        await wait(300)
-        break
-      case 'v1':
-      case 'v2': {
-        setFastSpin(false)
-        const v = VIDEO_VERSIONS[step] as { text: string }
-        const start = para()
-        const end = c.getText().indexOf('\n', start)
-        load(c.getText().slice(0, start) + v.text + c.getText().slice(end))
-        c.setSelection(0, 0)
-        break
-      }
-      case 'spintax':
-        setFastSpin(false)
-        load(VIDEO_SPUN)
-        c.setSelection(0, 0)
-        break
-      case 'rewrite':
-        setModal('rewrite')
-        await until('rewrite preview', () => document.querySelector('.modal .preview'))
-        break
-      case 'mass': {
-        await closeModal()
-        setModal('mass')
-        await until('mass dialog', () => document.querySelector('.modal input[type="number"]'))
-        ;[...document.querySelectorAll<HTMLButtonElement>('.modal button')]
-          .find((b) => b.textContent?.startsWith('Choose folder'))
-          ?.click()
-        await until(
-          'folder chosen',
-          () => !document.querySelector('.mass-run .path')?.textContent?.includes('No folder')
-        )
-        setInput(document.querySelector('.modal input[type="number"]') as HTMLInputElement, '10')
-        await wait(50)
-        ;(document.querySelector('.modal footer button.primary') as HTMLButtonElement).click()
-        await until('mass run finished', () => document.querySelector('.mass-run .result'))
-        break
-      }
-      case 'keywords': {
-        await closeModal()
-        tab('Keywords')
-        const main = await until('keywords panel', () =>
-          document.querySelector<HTMLInputElement>('input[aria-label="Main keyword"]')
-        )
-        setInput(main, 'coffee grinder')
-        main.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-        await until('keyword card', () => document.querySelector('.kw-card'))
-        break
-      }
-      case 'seo':
-        tab('SEO')
-        await until('seo score', () => document.querySelector('.score'))
-        break
-      case 'geo':
-        tab('AI search')
-        await until('ai search score', () => document.querySelector('.score'))
-        break
-      case 'quality':
-        tab('Quality')
-        await until('quality tab', () => document.querySelector('.quality'))
-        break
-      case 'ai-edit': {
-        try {
-          await window.mw.aiSaveKey('anthropic', 'sk-ant-video-0000', false)
-        } catch {
-          await window.mw.aiSaveKey('anthropic', 'sk-ant-video-0000', true)
-        }
-        setAiStatus(await window.mw.aiStatus())
-        await wait(300)
-        tab('Synonyms')
-        const start = para()
-        const end = c.getText().indexOf('\n', start)
-        c.setSelection(start, end)
-        ;[...document.querySelectorAll<HTMLButtonElement>('.toolbar button')]
-          .find((b) => b.textContent?.includes('AI edit'))
-          ?.click()
-        await until('ai edit dialog', () => button('.modal', 'Rewrite'))
-        break
-      }
-      case 'ai-closed':
-        await closeModal()
-        break
-      case 'export':
-        await closeModal()
-        setModal('export')
-        await until('export dialog', () => document.querySelector('.modal .seg button'))
-        button('.modal .seg', 'Word')?.click()
-        break
-      default:
-        throw new Error(`unknown video step ${step}`)
-    }
-    await wait(500)
-
-    // where things are, in screenshot pixels (the capture is at twice the CSS size)
-    type Box = [number, number, number, number]
-    const box = (r: { left: number; top: number; right: number; bottom: number }): Box =>
-      [r.left, r.top, r.right - r.left, r.bottom - r.top].map((v) => Math.round(v * 2)) as Box
-    const byText = (selector: string): Record<string, Box> => {
-      const out: Record<string, Box> = {}
-      for (const el of document.querySelectorAll<HTMLElement>(selector)) {
-        const t = el.textContent?.trim() ?? ''
-        if (t && !(t in out)) out[t] = box(el.getBoundingClientRect())
-      }
-      return out
-    }
-    const one = (selector: string): Box | null => {
-      const el = document.querySelector(selector)
-      return el ? box(el.getBoundingClientRect()) : null
-    }
-    /** a stretch of the article on one line */
-    const span = (needle: string, from = 0): Box | null => {
-      const at = c.getText().indexOf(needle, from)
-      const a = at < 0 ? null : c.view.coordsAtPos(at)
-      const b = at < 0 ? null : c.view.coordsAtPos(at + needle.length, -1)
-      return a && b ? box({ left: a.left, top: a.top, right: b.right, bottom: b.bottom }) : null
-    }
-    const p = para()
-    const pEnd = c.getText().indexOf('\n', p)
-    const first = p >= 0 ? c.view.coordsAtPos(p) : null
-    const last = p >= 0 ? c.view.coordsAtPos(pEnd, -1) : null
-    const content = document.querySelector('.cm-content')?.getBoundingClientRect()
-    const words: Record<string, Box | null> = {}
-    const want =
-      step === 'v1' || step === 'v2'
-        ? (VIDEO_VERSIONS[step] as { words: string[] }).words
-        : ['fast', '{fast|quick|speedy}', 'Coffee Grinder Guide']
-    for (const w of want) words[w] = span(w, w === 'Coffee Grinder Guide' ? 0 : p)
-    /** the smallest element showing this text */
-    const textBox = (needle: string): Box | null => {
-      let best: Element | null = null
-      for (const el of document.querySelectorAll('body *')) {
-        if (el.closest('.cm-editor')) continue
-        if (el.textContent?.includes(needle)) best = el
-      }
-      return best ? box(best.getBoundingClientRect()) : null
-    }
-    const texts: Record<string, Box | null> = {}
-    for (const t of [
-      'versions',
-      'Estimated cost',
-      'articles saved',
-      'less than 30%',
-      'possible versions',
-      'of the wording is new',
-      'Overall quality',
-      'AI-search readiness',
-      'SEO score',
-      'Coffee grinder Guide',
-      'Kept in'
-    ])
-      texts[t] = textBox(t)
-    const sel = c.getSelection()
-    const sa = sel.to > sel.from ? c.view.coordsAtPos(sel.from) : null
-    const sb = sel.to > sel.from ? c.view.coordsAtPos(sel.to, -1) : null
-    return {
-      step,
-      dialog: document.querySelector('.modal h2')?.textContent ?? null,
-      groups:
-        c
-          .getText()
-          .match(/\{[^{}]*\}/g)
-          ?.slice(0, 3) ?? [],
-      rects: {
-        toolbar: byText('.toolbar button'),
-        tabs: byText('[role="tab"]'),
-        chips: byText('.syn-chip'),
-        modalButtons: byText('.modal button'),
-        modal: one('.modal'),
-        side: one('.side, aside'),
-        projectSelect: one('select'),
-        projectPlus: one('button[title="New project"]'),
-        projectName: one('input[placeholder="Project name"]'),
-        projectAdd: (() => {
-          const b = projectAdd()
-          return b ? box(b.getBoundingClientRect()) : null
-        })(),
-        status: one('.statusbar, .status-bar'),
-        panel: one('.tabpanel, [role="tabpanel"]'),
-        scores: [...document.querySelectorAll('.score')].map((e) => box(e.getBoundingClientRect())),
-        paragraph:
-          first && last && content
-            ? box({ left: content.left, top: first.top, right: content.right, bottom: last.bottom })
-            : null,
-        words,
-        texts,
-        selection:
-          sa && sb && sa.top === sb.top
-            ? box({ left: sa.left, top: sa.top, right: sb.right, bottom: sb.bottom })
-            : null,
-        selectedText: c.view.state.sliceDoc(sel.from, sel.to).slice(0, 40)
-      }
-    }
-  }
-
   useEffect(() => {
     if (new URLSearchParams(location.search).has('selftest')) {
-      ;(
-        window as unknown as {
-          __mwTest: { run(): Promise<unknown>; video(step: string): Promise<unknown> }
-        }
-      ).__mwTest = {
-        run: () => testHook.current(),
-        video: (step: string) => videoHook.current(step)
+      ;(window as unknown as { __mwTest: { run(): Promise<unknown> } }).__mwTest = {
+        run: () => testHook.current()
       }
     }
   }, [])
@@ -2685,12 +1982,68 @@ export function App(): ReactElement {
     return true
   }
 
+  const openArticleRewrite = (): void => {
+    if (needKey('rewrite the article')) return
+    const full = ctrl.current?.getText() ?? ''
+    if (!full.trim()) return flash('There is no text to rewrite yet.')
+    setRewriteText(full)
+    setModal('aiRewrite')
+  }
+
+  /** Put a kept version in the editor (undoable); Update then saves it as the article. */
+  const openVersion = async (id: number): Promise<void> => {
+    const c = ctrl.current
+    const v = await window.mw.getVersion(id).catch(fail)
+    if (!c || !v) return
+    c.applyText(v.content, { from: 0, to: 0 })
+    setDirty(true)
+    flash(`Opened “${v.label}”. Undo with Ctrl+Z, or press Update to keep it as the article.`)
+  }
+
+  const keepVersion = async (): Promise<void> => {
+    const c = ctrl.current
+    if (!c || !articleId) return
+    try {
+      await window.mw.addVersion(articleId, 'Kept by hand', c.getText())
+      await refreshVersions()
+      flash('The article as it is now is kept under Versions.')
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  /** Put the rewritten article in the editor, after keeping the original as a version. */
+  const applyArticleRewrite = async (sent: string, next: string, parts: number): Promise<void> => {
+    const c = ctrl.current
+    if (!c) return
+    if (c.getText() !== sent) {
+      flash('The text changed while the AI was working, so nothing was replaced. Run it again.')
+      return
+    }
+    let kept = ''
+    if (articleId) {
+      try {
+        await window.mw.addVersion(articleId, 'Before AI rewrite', sent)
+        await refreshVersions()
+        kept = ' The original is kept under Versions in the library.'
+      } catch (e) {
+        fail(e)
+      }
+    }
+    if (c.getText() !== sent) return flash('The text changed, so nothing was replaced.')
+    c.applyText(next, { from: 0, to: 0 })
+    setDirty(true)
+    closeDialog()
+    flash(`Rewrote ${parts} part${parts === 1 ? '' : 's'} of the article. Undo with Ctrl+Z.${kept}`)
+  }
+
   const openAiEdit = (): void => {
     if (needKey('use AI edit')) return
     const c = ctrl.current
     if (!c) return
     const sel = c.getSelection()
-    if (sel.from === sel.to) return flash('Select the text you want the AI to rewrite first.')
+    // nothing selected: rewrite the whole article instead
+    if (sel.from === sel.to) return openArticleRewrite()
     setAiScope({
       from: sel.from,
       to: sel.to,
@@ -2721,22 +2074,6 @@ export function App(): ReactElement {
     setDirty(true)
     flash(message)
     closeDialog()
-  }
-
-  const openAiSpin = (): void => {
-    if (needKey('use AI spin')) return
-    const c = ctrl.current
-    if (!c) return
-    const full = c.getText()
-    if (!full.trim()) return flash('There is no text to spin yet.')
-    const sel = c.getSelection()
-    const whole = sel.from === sel.to
-    setAiScope(
-      whole
-        ? { from: 0, to: full.length, text: full, whole: true }
-        : { from: sel.from, to: sel.to, text: full.slice(sel.from, sel.to), whole: false }
-    )
-    setModal('aiSpin')
   }
 
   /** Replace part of the text with what Claude produced: only if it is still exactly what was sent. */
@@ -2812,7 +2149,7 @@ export function App(): ReactElement {
     setAiSyn({ word, loading: true, synonyms: [], error: null })
     window.mw
       .aiSynonyms({
-        sentence: stripSpins(sentence ? full.slice(sentence.from, sentence.to) : word, 'first'),
+        sentence: sentence ? full.slice(sentence.from, sentence.to) : word,
         word,
         projectId
       })
@@ -2848,7 +2185,7 @@ export function App(): ReactElement {
   )
   const runReview = (): void => {
     if (needKey('review the article')) return
-    const article = plainWithMap(text).text
+    const article = text
     void review.run((requestId) =>
       window.mw.aiReview({ requestId, projectId, article, keyword: keywords.main || undefined })
     )
@@ -2887,9 +2224,7 @@ export function App(): ReactElement {
   const closeDialog = (): void => {
     setModal(null)
     setWizardFormat(null)
-    setSynKey((k) => k + 1)
     ctrl.current?.focus()
-    if (live.current.fastSpin) void runScans()
   }
 
   // ------------------------------------------------- menu bar, shortcuts, settings
@@ -2898,7 +2233,6 @@ export function App(): ReactElement {
   const lastKeyCommand = useRef<{ command: AppCommand; at: number } | null>(null)
   const runCommand = (command: AppCommand): void => {
     const show = (m: ModalName): void => {
-      setPopup(null)
       setMenu(null)
       setModal(m)
     }
@@ -2921,12 +2255,8 @@ export function App(): ReactElement {
       case 'licences':
         setAboutTab(command === 'about' ? 'about' : 'licences')
         return show('about')
-      case 'fastSpin':
-        return setFastSpin((v) => !v)
       case 'rewrite':
-        return show('rewrite')
-      case 'massRewrite':
-        return show('mass')
+        return openArticleRewrite()
       case 'newArticle':
         return show('wizard')
       case 'formats':
@@ -2971,21 +2301,12 @@ export function App(): ReactElement {
     save: () => void saveFile(),
     exportArticle: () => setModal('export'),
     settings: () => setModal('settings'),
-    toggleFastSpin: () => setFastSpin((v) => !v),
-    applyTokens: () => void applyTokens(),
-    toggleRemove: () => setRemoveMode((v) => !v),
     toggleSpell: () => setSpell((v) => !v),
-    rewrite: () => setModal('rewrite'),
-    massRewrite: () => setModal('mass'),
-    combine: () => setModal('combine'),
-    template: () => setModal('template'),
     image: openImages,
-    tokens: () => setModal('tokens'),
-    synonyms: () => setModal('synonyms'),
     keywords: () => setModal('keywords'),
     toggleLibrary: () => setShowLibrary((v) => !v),
     aiEdit: openAiEdit,
-    aiSpin: openAiSpin,
+    aiRewrite: openArticleRewrite,
     newArticle: () => setModal('wizard'),
     formats: () => setModal('formats'),
     research: () => setModal('research'),
@@ -2996,14 +2317,7 @@ export function App(): ReactElement {
 
   return (
     <div className="app" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-      <Toolbar
-        fastSpin={fastSpin}
-        removeMode={removeMode}
-        spell={spell}
-        showLibrary={showLibrary}
-        aiReady={aiReady}
-        actions={toolbarActions}
-      />
+      <Toolbar spell={spell} showLibrary={showLibrary} aiReady={aiReady} actions={toolbarActions} />
       <div className="main">
         {showLibrary && (
           <LibraryPanel
@@ -3011,6 +2325,12 @@ export function App(): ReactElement {
             projectId={projectId}
             articles={articles}
             articleId={articleId}
+            versions={versions}
+            onOpenVersion={(id) => void openVersion(id)}
+            onKeepVersion={() => void keepVersion()}
+            onDeleteVersion={(id) =>
+              void window.mw.deleteVersion(id).then(refreshVersions).catch(fail)
+            }
             recent={recent}
             dirty={dirty}
             onSelectProject={(id) => {
@@ -3029,7 +2349,7 @@ export function App(): ReactElement {
             onDeleteProject={() => {
               if (
                 confirm(
-                  `Delete the project “${projectName}” with all its articles and protected words?`
+                  `Delete the project “${projectName}” with all its articles and Keep exact words?`
                 )
               ) {
                 void window.mw
@@ -3064,7 +2384,7 @@ export function App(): ReactElement {
           />
         )}
 
-        <div className="editor-pane" onMouseDown={() => setPopup(null)}>
+        <div className="editor-pane">
           <Editor callbacks={callbacks} onReady={onReady} />
         </div>
 
@@ -3094,13 +2414,8 @@ export function App(): ReactElement {
             <KeywordsPanel
               keywords={keywords}
               stats={checks.stats}
-              survival={checks.survival}
-              hasSpins={checks.hasSpins}
               words={checks.words}
-              mode={checkMode}
               highlight={kwHighlight}
-              onMode={setCheckMode}
-              onReroll={() => setSampleSeed((n) => n + 1)}
               onHighlight={setKwHighlight}
               onSetMain={setMainKeyword}
               onAddSecondary={addSecondary}
@@ -3113,11 +2428,7 @@ export function App(): ReactElement {
               meta={meta}
               fallbackTitle={parseStructure(checks.plain).title ?? ''}
               onMeta={changeMeta}
-              canJump={checkMode === 'original'}
               onJump={jumpTo}
-              mode={checkMode}
-              onMode={setCheckMode}
-              onReroll={() => setSampleSeed((n) => n + 1)}
             />
           )}
           {tab === 'geo' && checks?.geo && (
@@ -3145,11 +2456,7 @@ export function App(): ReactElement {
                   }
                 />
               }
-              canJump={checkMode === 'original'}
               onJump={jumpTo}
-              mode={checkMode}
-              onMode={setCheckMode}
-              onReroll={() => setSampleSeed((n) => n + 1)}
             />
           )}
           {tab === 'quality' && checks && (
@@ -3159,9 +2466,6 @@ export function App(): ReactElement {
               articleId={articleId}
               projectId={projectId}
               status={checksStatus}
-              mode={checkMode}
-              onMode={setCheckMode}
-              onReroll={() => setSampleSeed((n) => n + 1)}
               onStatusChanged={refreshChecks}
               onOpenSettings={openChecksSettings}
               flash={flash}
@@ -3172,9 +2476,7 @@ export function App(): ReactElement {
               target={target}
               groups={syn.groups}
               loading={syn.loading}
-              hasToken={!!token}
-              isGroup={!!group && group.options.length >= 2}
-              actions={synActions}
+              onReplace={replaceWord}
               ai={aiSynonymState}
             />
           )}
@@ -3182,36 +2484,15 @@ export function App(): ReactElement {
       </div>
 
       <StatusBar
-        stats={stats}
-        errors={problems}
+        words={words}
         fileName={fileName}
         dirty={dirty}
-        fastSpinCount={fastSpin ? fastCount : null}
         aiSpend={
           aiStatus?.ready
             ? { spent: aiStatus.usage.costUsd, limit: aiStatus.settings.monthlyLimitUsd }
             : null
         }
-        onJump={(pos) => {
-          ctrl.current?.setSelection(pos, Math.min(pos + 1, text.length))
-          ctrl.current?.focus()
-        }}
       />
-
-      {popup && target && (
-        <Floating x={popup.x} y={popup.y} className="spin-popup">
-          <Synonyms
-            compact
-            target={target}
-            groups={syn.groups}
-            loading={syn.loading}
-            hasToken={!!token}
-            isGroup={!!group && group.options.length >= 2}
-            actions={synActions}
-            ai={aiSynonymState}
-          />
-        </Floating>
-      )}
 
       {menu && (
         <SpellMenu
@@ -3229,82 +2510,15 @@ export function App(): ReactElement {
         />
       )}
 
-      {modal === 'rewrite' && (
-        <RewriteDialog
-          text={text}
-          title={title}
-          protectedWords={protectedWords}
-          onClose={closeDialog}
-          onUse={(t) => {
-            ctrl.current?.applyText(t)
-            closeDialog()
-          }}
-        />
-      )}
       {modal === 'export' && (
         <ExportDialog
           text={text}
           title={title}
           meta={meta}
-          protectedWords={protectedWords}
           initialFormat={appSettings.exportFormat}
           onFormat={(f) => {
             setAppSettings((a) => ({ ...a, exportFormat: f }))
             void window.mw.saveAppSettings({ exportFormat: f }).catch(fail)
-          }}
-          onClose={closeDialog}
-          onConvertFromTags={(t) => ctrl.current?.applyText(fromSpinTags(t))}
-        />
-      )}
-      {modal === 'mass' && (
-        <MassRewriteDialog text={text} title={title} projectId={projectId} onClose={closeDialog} />
-      )}
-      {modal === 'template' && (
-        <TemplateDialog text={text} title={title} projectId={projectId} onClose={closeDialog} />
-      )}
-      {modal === 'combine' && (
-        <CombineDialog
-          baseText={text}
-          onClose={closeDialog}
-          onCombined={(t) => {
-            ctrl.current?.applyText(t)
-            closeDialog()
-            flash('Articles combined. Undo with Ctrl+Z.')
-          }}
-        />
-      )}
-      {modal === 'tokens' && (
-        <PairListDialog
-          title="Saved tokens"
-          intro="A token remembers the alternatives for a word or phrase, so you can spin it again with one click, or spin the whole article with Apply tokens."
-          keyLabel="Phrase"
-          valueLabel="Alternatives"
-          api={tokenApi}
-          onClose={closeDialog}
-        />
-      )}
-      {modal === 'synonyms' && (
-        <PairListDialog
-          title="My synonyms"
-          intro="Your own words and synonyms. They appear first in the synonyms list, above the built-in thesaurus."
-          keyLabel="Word"
-          valueLabel="Synonyms"
-          api={synonymApi}
-          extra={{
-            label: '✨ Generate with AI',
-            render: (added, close) => (
-              <AiPhrasePanel
-                projectId={projectId}
-                status={aiStatus}
-                existing={async () =>
-                  (await window.mw.searchCustomSynonyms('', 200, 0)).items.map((t) => t.phrase)
-                }
-                onSettings={() => openAiSettings()}
-                onSpent={refreshAi}
-                onAdded={added}
-                onClose={close}
-              />
-            )
           }}
           onClose={closeDialog}
         />
@@ -3351,23 +2565,13 @@ export function App(): ReactElement {
           onClose={closeDialog}
         />
       )}
-      {modal === 'aiSpin' && aiScope && (
-        <AiSpinDialog
-          scope={aiScope}
+      {modal === 'aiRewrite' && (
+        <ArticleRewriteDialog
+          text={rewriteText}
           projectId={projectId}
+          saved={articleId !== null}
           status={aiStatus}
-          onApply={(from, to, spun, n) => {
-            if (
-              applyAiReplace(
-                from,
-                to,
-                aiScope.text,
-                spun,
-                `Added ${n} spin${n === 1 ? '' : 's'}. Undo with Ctrl+Z.`
-              )
-            )
-              closeDialog()
-          }}
+          onApply={(sent, next, parts) => void applyArticleRewrite(sent, next, parts)}
           onSettings={() => openAiSettings()}
           onSpent={refreshAi}
           onClose={closeDialog}

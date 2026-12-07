@@ -69,7 +69,7 @@ export function AboutDialog({ tab, onTab, onClose }: Props): ReactElement {
             <div>
               <h3>MagicWords</h3>
               <p>Version {info?.version ?? '…'}</p>
-              <p className="muted">Article spinner, rewriter and AI article writer</p>
+              <p className="muted">Article writer and rewriter, with AI</p>
             </div>
           </div>
           {info && (
@@ -90,10 +90,6 @@ export function AboutDialog({ tab, onTab, onClose }: Props): ReactElement {
                 <tr>
                   <th>Thesaurus</th>
                   <td>{thesaurusText(info.thesaurus)}</td>
-                </tr>
-                <tr>
-                  <th>Saved tokens</th>
-                  <td>{info.tokenCount.toLocaleString()}</td>
                 </tr>
                 <tr>
                   <th>Your data</th>

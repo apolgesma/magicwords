@@ -13,7 +13,6 @@ import type { CheckEstimate, ChecksStatus, SavedDetection, SavedPlagiarism } fro
 import type { Checks } from '../lib/useChecks'
 import { useCheckJob } from '../lib/useCheckJob'
 import { CheckErrorNote, HighlightedText, ScoreBar } from './CheckBits'
-import { ModeSwitch, type CheckMode } from './KeywordsPanel'
 import { ScoreRing } from './CheckList'
 
 interface Props {
@@ -22,9 +21,6 @@ interface Props {
   articleId: number | null
   projectId: number
   status: ChecksStatus | null
-  mode: CheckMode
-  onMode(m: CheckMode): void
-  onReroll(): void
   onStatusChanged(): void
   onOpenSettings(reason?: string): void
   flash(message: string): void
@@ -44,9 +40,6 @@ export function QualityPanel({
   articleId,
   projectId,
   status,
-  mode,
-  onMode,
-  onReroll,
   onStatusChanged,
   onOpenSettings,
   flash
@@ -209,8 +202,6 @@ export function QualityPanel({
 
   return (
     <div className="quality" aria-label="Quality report">
-      <ModeSwitch mode={mode} onMode={onMode} onReroll={onReroll} />
-
       <div className="q-overall">
         {report.overall === null ? (
           <div className="muted">Nothing could be measured yet.</div>
