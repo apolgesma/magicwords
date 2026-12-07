@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { diffChange } from '../src/renderer/editor/codemirror'
 import {
   computeTarget,
   debounce,
@@ -8,40 +7,6 @@ import {
   wordAt,
   wordsWithRanges
 } from '../src/renderer/lib/text'
-
-const apply = (a: string, c: { from: number; to: number; insert: string }): string =>
-  a.slice(0, c.from) + c.insert + a.slice(c.to)
-
-describe('diffChange (decides what one undo step covers)', () => {
-  it.each([
-    ['same', 'same'],
-    ['', 'new'],
-    ['gone', ''],
-    ['I like help a lot', 'I like aid a lot'],
-    ['aid a', 'help a'],
-    ['aaa', 'aaaa'],
-    ['abcabc', 'abc'],
-    ['héllo wörld 😀 x', 'héllo wörld 😀😀 x']
-  ])('turns %j into %j with one change', (a, b) => {
-    const c = diffChange(a, b)
-    expect(apply(a, c)).toBe(b)
-  })
-
-  it('changes only what differs', () => {
-    // replacing a word leaves the surrounding text alone
-    const before = 'The big dog'
-    const c = diffChange(before, 'The large dog')
-    expect(c.from).toBeGreaterThanOrEqual(4)
-    expect(c.to).toBeLessThanOrEqual(7)
-    expect(apply(before, c)).toBe('The large dog')
-    // a one-character edit is a one-character change
-    expect(diffChange('abcdef', 'abXdef')).toEqual({ from: 2, to: 3, insert: 'X' })
-  })
-
-  it('does nothing when text is equal', () => {
-    expect(diffChange('abc', 'abc')).toEqual({ from: 3, to: 3, insert: '' })
-  })
-})
 
 describe('computeTarget (what the synonyms panel looks up)', () => {
   const sel = (text: string, from: number, to: number) => ({ from, to, text: text.slice(from, to) })

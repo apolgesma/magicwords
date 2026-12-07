@@ -1,9 +1,8 @@
 import { useMemo, useState, type ReactElement } from 'react'
 import { estimateCost, estimateTokens } from '../../core/ai/estimate'
 import { EDIT_LABELS, type EditAction } from '../../core/ai/prompts'
-import { changedPercent, wordDiff } from '../../core/text/diff'
 import type { AiStatus, EditResult } from '../../shared/api'
-import { AiErrorNote, CostLine, DiffView, EstimateLine } from '../components/AiBits'
+import { AiErrorNote, compareTexts, CostLine, DiffView, EstimateLine } from '../components/AiBits'
 import { Modal } from '../components/Modal'
 import { useJob } from '../lib/useJob'
 
@@ -57,7 +56,7 @@ export function AiEditDialog({
   }
 
   const r = job.result
-  const changed = r ? changedPercent(wordDiff(r.original, r.result)) : 0
+  const changed = r ? compareTexts(r.original, r.result).changedPercent : 0
 
   return (
     <Modal

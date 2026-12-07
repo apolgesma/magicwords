@@ -4,9 +4,15 @@ import { estimateCost, estimateTokens } from '../../core/ai/estimate'
 import { EDIT_LABELS, type EditAction } from '../../core/ai/prompts'
 import { assembleRewrite, usableParts } from '../../core/ai/rewrite'
 import { uniqueness } from '../../core/seo/uniqueness'
-import { changedPercent, wordDiff } from '../../core/text/diff'
 import type { AiStatus, ArticleRewriteResult } from '../../shared/api'
-import { AiErrorNote, CostLine, DiffView, EstimateLine } from '../components/AiBits'
+import {
+  AiErrorNote,
+  compareTexts,
+  CostLine,
+  DiffView,
+  EstimateLine,
+  FormattedText
+} from '../components/AiBits'
 import { Modal } from '../components/Modal'
 import { useJob } from '../lib/useJob'
 
@@ -224,7 +230,7 @@ export function ArticleRewriteDialog({
                       <input type="checkbox" checked={accepted.has(i)} onChange={() => toggle(i)} />{' '}
                       Use this part{' '}
                       <span className="muted">
-                        ({changedPercent(wordDiff(p.original, p.result))}% of the words changed)
+                        ({compareTexts(p.original, p.result).changedPercent}% of the words changed)
                       </span>
                     </label>
                   ) : (
@@ -234,7 +240,9 @@ export function ArticleRewriteDialog({
                 {p.result !== null ? (
                   <DiffView before={p.original} after={p.result} />
                 ) : (
-                  <div className="diff-box muted">{p.original}</div>
+                  <div className="diff-box doc-diff muted">
+                    <FormattedText blocks={compareTexts(p.original, p.original).before} />
+                  </div>
                 )}
                 {p.warnings.length > 0 && <p className="warn-text small">{p.warnings.join(' ')}</p>}
               </section>

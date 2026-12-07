@@ -4,6 +4,9 @@
  */
 export type DiffOp = { type: 'same' | 'del' | 'add'; text: string }
 
+/** One step through two token lists: `same` takes one token from each. */
+export type DiffStep = DiffOp['type']
+
 /** Most tokens compared per side; beyond this the texts are shown as a plain replacement. */
 const MAX_TOKENS = 3000
 
@@ -21,11 +24,11 @@ function merge(ops: DiffOp[]): DiffOp[] {
   return out
 }
 
-export function wordDiff(a: string, b: string): DiffOp[] {
-  if (a === b) return a ? [{ type: 'same', text: a }] : []
-  const x = tokens(a)
-  const y = tokens(b)
-
+/**
+ * The steps that turn token list `x` into `y`, keeping as many tokens as possible (the longest
+ * common subsequence). Tokens are compared as strings.
+ */
+export function diffKeys(x: readonly string[], y: readonly string[]): DiffStep[] {
   // the start and the end are usually unchanged: only compare what is in between
   let start = 0
   while (start < x.length && start < y.length && x[start] === y[start]) start++
@@ -35,21 +38,14 @@ export function wordDiff(a: string, b: string): DiffOp[] {
     endX--
     endY--
   }
-  const head = x.slice(0, start).join('')
-  const tail = x.slice(endX).join('')
-  const ax = x.slice(start, endX)
-  const by = y.slice(start, endY)
+  const n = endX - start
+  const m = endY - start
+  const steps: DiffStep[] = new Array<DiffStep>(start).fill('same')
 
-  const ops: DiffOp[] = []
-  if (head) ops.push({ type: 'same', text: head })
-
-  if (ax.length > MAX_TOKENS || by.length > MAX_TOKENS) {
-    if (ax.length) ops.push({ type: 'del', text: ax.join('') })
-    if (by.length) ops.push({ type: 'add', text: by.join('') })
+  if (n > MAX_TOKENS || m > MAX_TOKENS) {
+    for (let k = 0; k < n; k++) steps.push('del')
+    for (let k = 0; k < m; k++) steps.push('add')
   } else {
-    // longest common subsequence of the middle parts
-    const n = ax.length
-    const m = by.length
     const w = m + 1
     // compare small numbers instead of strings: several times faster in the inner loop
     const ids = new Map<string, number>()
@@ -58,8 +54,8 @@ export function wordDiff(a: string, b: string): DiffOp[] {
       if (id === undefined) ids.set(t, (id = ids.size))
       return id
     }
-    const xi = Int32Array.from(ax, idOf)
-    const yi = Int32Array.from(by, idOf)
+    const xi = Int32Array.from(x.slice(start, endX), idOf)
+    const yi = Int32Array.from(y.slice(start, endY), idOf)
     const lcs = new Uint16Array((n + 1) * w)
     for (let i = n - 1; i >= 0; i--) {
       const xv = xi[i] as number
@@ -78,21 +74,40 @@ export function wordDiff(a: string, b: string): DiffOp[] {
     let i = 0
     let j = 0
     while (i < n && j < m) {
-      if (ax[i] === by[j]) {
-        ops.push({ type: 'same', text: ax[i] as string })
+      if (xi[i] === yi[j]) {
+        steps.push('same')
         i++
         j++
       } else if ((lcs[(i + 1) * w + j] as number) >= (lcs[i * w + j + 1] as number)) {
-        ops.push({ type: 'del', text: ax[i++] as string })
+        steps.push('del')
+        i++
       } else {
-        ops.push({ type: 'add', text: by[j++] as string })
+        steps.push('add')
+        j++
       }
     }
-    while (i < n) ops.push({ type: 'del', text: ax[i++] as string })
-    while (j < m) ops.push({ type: 'add', text: by[j++] as string })
+    for (; i < n; i++) steps.push('del')
+    for (; j < m; j++) steps.push('add')
   }
 
-  if (tail) ops.push({ type: 'same', text: tail })
+  for (let k = endX; k < x.length; k++) steps.push('same')
+  return steps
+}
+
+export function wordDiff(a: string, b: string): DiffOp[] {
+  if (a === b) return a ? [{ type: 'same', text: a }] : []
+  const x = tokens(a)
+  const y = tokens(b)
+  const ops: DiffOp[] = []
+  let i = 0
+  let j = 0
+  for (const step of diffKeys(x, y)) {
+    if (step === 'same') {
+      ops.push({ type: 'same', text: x[i++] as string })
+      j++
+    } else if (step === 'del') ops.push({ type: 'del', text: x[i++] as string })
+    else ops.push({ type: 'add', text: y[j++] as string })
+  }
   return merge(ops)
 }
 

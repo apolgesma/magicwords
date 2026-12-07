@@ -4,6 +4,7 @@
  *   # Title            ## Heading         - list item        1. numbered item
  *   | a | b |          [link text](url)   ![alt text](url)
  *
+ * A backslash before a punctuation mark (\*, \#, \|, ...) makes it a plain character.
  * Offsets (`from`, `to`) refer to the text that was passed in.
  */
 
@@ -50,24 +51,30 @@ export interface Structure {
   title: string | null
 }
 
-const HEADING = /^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/
+const HEADING = /^(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/
 const LIST_ITEM = /^[ \t]*(?:[-*+]|\d{1,3}[.)])[ \t]+(.*)$/
 const TABLE_SEPARATOR = /^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(?:\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*$/
 const FENCE = /^[ \t]*(```|~~~)/
 
-const IMAGE = /!\[([^\]\n]*)\]\(([^)\n]*)\)/g
-const LINK = /(?<!!)\[([^\]\n]+)\]\(([^)\s\n]+)(?:\s+"[^"\n]*")?\)/g
-const BARE_URL = /(?<![(\w])https?:\/\/[^\s)<>]+/g
+const IMAGE = /(?<!(?<!\\)\\(?:\\\\)*)!\[((?:\\.|[^\]\\\n])*)\]\(([^)\n]*)\)/g
+const LINK =
+  /(?<!(?<!\\)\\(?:\\\\)*)(?<!(?<!\\)!)\[((?:\\.|[^\]\\\n])+)\]\(([^)\s\n]+)(?:\s+"[^"\n]*")?\)/g
+const BARE_URL = /(?<![(\w])(?<!(?<!\\)\\(?:\\\\)*)https?:\/\/[^\s)<>]+/g
+const ESCAPE = /\\([!-/:-@[-`{-~])/g
 
 /** Remove inline Markdown so only the words a reader sees remain. */
 export function stripInline(s: string): string {
   return s
     .replace(IMAGE, '')
     .replace(LINK, '$1')
-    .replace(/`([^`\n]+)`/g, '$1')
-    .replace(/(\*\*|__)(.+?)\1/g, '$2')
-    .replace(/(?<![\w*])([*_])(?!\s)(.+?)(?<!\s)\1(?![\w*])/g, '$2')
-    .replace(/~~(.+?)~~/g, '$1')
+    .replace(/(?<!(?<!\\)\\(?:\\\\)*)`([^`\n]+)`/g, '$1')
+    .replace(/(?<!(?<!\\)\\(?:\\\\)*)(\*\*|__)((?:\\.|[^\\])+?)(?<!\\)\1/g, '$2')
+    .replace(
+      /(?<![\w*])(?<!(?<!\\)\\(?:\\\\)*)([*_])(?!\s)((?:\\.|[^\\])+?)(?<![\s\\])\1(?![\w*])/g,
+      '$2'
+    )
+    .replace(/(?<!(?<!\\)\\(?:\\\\)*)~~((?:\\.|[^\\])+?)(?<!\\)~~/g, '$1')
+    .replace(ESCAPE, '$1')
     .replace(/\s+/g, ' ')
     .trim()
 }
@@ -125,7 +132,12 @@ export function parseStructure(text: string): Structure {
       const rows = ls.slice(start, i)
       blocks.push({
         type: 'table',
-        text: stripInline(rows.map((r) => r.text.replace(/\|/g, ' ')).join(' ')),
+        text: stripInline(
+          rows
+            .filter((r) => !TABLE_SEPARATOR.test(r.text))
+            .map((r) => r.text.replace(/(?<!(?<!\\)\\(?:\\\\)*)\|/g, ' '))
+            .join(' ')
+        ),
         from: line.from,
         to: (rows[rows.length - 1] as Line).to
       })
@@ -173,7 +185,11 @@ export function parseStructure(text: string): Structure {
 
   const links: Link[] = []
   for (const m of text.matchAll(LINK)) {
-    links.push({ text: m[1] as string, url: m[2] as string, from: m.index as number })
+    links.push({
+      text: (m[1] as string).replace(ESCAPE, '$1'),
+      url: m[2] as string,
+      from: m.index as number
+    })
   }
   for (const m of text.matchAll(BARE_URL)) {
     const at = m.index as number
@@ -183,7 +199,7 @@ export function parseStructure(text: string): Structure {
     }
   }
   const images: ImageRef[] = Array.from(text.matchAll(IMAGE), (m) => ({
-    alt: (m[1] as string).trim(),
+    alt: (m[1] as string).replace(ESCAPE, '$1').trim(),
     url: m[2] as string,
     from: m.index as number
   }))

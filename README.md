@@ -28,17 +28,23 @@ npm run dev               # run the app with hot reload
 
 ## Using the editor
 
-| Do this                        | To get this                                                                         |
-| ------------------------------ | ----------------------------------------------------------------------------------- |
-| Select a word or short phrase  | Synonyms appear on the right; click one to put it in place of the word              |
-| **✨ Fit this sentence**       | The AI suggests words that fit the sentence (needs an AI key)                       |
-| **Rewrite article** (`Ctrl+R`) | The AI rewrites the whole article part by part; you keep the parts you like         |
-| **AI edit**                    | Rewrite only the selected text (paraphrase, simplify, expand, shorten, change tone) |
-| **Keep exact**                 | Words and names the AI and the checks must never change                             |
-| `Ctrl+O` / `Ctrl+S`            | Open / save as text                                                                 |
-| `Ctrl+E`                       | Export: Word, web page, Markdown or plain text                                      |
-| `Ctrl+Z` / `Ctrl+Y`            | Undo / redo (an accepted AI rewrite is one step)                                    |
-| `Ctrl+/`                       | All keyboard shortcuts                                                              |
+| Do this                         | To get this                                                                                 |
+| ------------------------------- | ------------------------------------------------------------------------------------------- |
+| The formatting bar              | Text style (title, headings), bold, italic, strike, code, links, lists and tables           |
+| `Ctrl+B` / `Ctrl+I` / `Ctrl+K`  | Bold / italic / link                                                                        |
+| **Formatted · Markdown · HTML** | See and edit the article formatted, as Markdown or as HTML; each can be copied              |
+| Paste (`Ctrl+V`)                | Formatting from web pages, Word and Google Docs comes along; plain text is read as Markdown |
+| Select a word or short phrase   | Synonyms appear on the right; click one to put it in place of the word                      |
+| **✨ Fit this sentence**        | The AI suggests words that fit the sentence (needs an AI key)                               |
+| **Rewrite article** (`Ctrl+R`)  | The AI rewrites the whole article part by part; you keep the parts you like                 |
+| **AI edit**                     | Rewrite only the selected text (paraphrase, simplify, expand, shorten, change tone)         |
+| **Keep exact**                  | Words and names the AI and the checks must never change                                     |
+| `Ctrl+O` / `Ctrl+S`             | Open / save as text                                                                         |
+| `Ctrl+E`                        | Export: Word, web page, Markdown or plain text                                              |
+| `Ctrl+Z` / `Ctrl+Y`             | Undo / redo (an accepted AI rewrite is one step)                                            |
+| `Ctrl+/`                        | All keyboard shortcuts                                                                      |
+
+The editor shows the article formatted, but the article itself is kept as Markdown: that is what is saved, checked, sent to the AI and exported. **Open** reads Word (.docx) files and web pages (.html) with their formatting; pictures in a Word file are saved to Documents/MagicWords/Images. The AI edit and Rewrite article dialogs show before and after formatted, with the changed words marked. **Export → Copy formatted** puts the article on the clipboard for WordPress, Google Docs or an email.
 
 Articles saved in the library keep **versions**: Rewrite article keeps the text from before the rewrite, and **Keep now** saves the current text. Up to 30 versions are kept per article.
 
@@ -99,7 +105,7 @@ On export, Word files contain the pictures themselves (PNG, JPEG or GIF; anythin
 
 ## Writing for the SEO checks
 
-The SEO and AI-search tabs read your article's structure from simple Markdown:
+The SEO and AI-search tabs read your article's structure: its title, headings, lists, tables, links and pictures. Set them with the formatting bar, or type them as Markdown (in the Markdown view, or at the start of a line in the editor):
 
 ```
 # Your title                      one per article

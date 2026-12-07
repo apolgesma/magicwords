@@ -2,6 +2,8 @@
   color-scheme: light dark;
   --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-editor: 'Cascadia Mono', 'SF Mono', Consolas, 'Liberation Mono', monospace;
+  /* the article in the editor: a reading font, not code */
+  --font-doc: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
 
   --bg: #f6f7f9;
   --panel: #ffffff;
@@ -165,9 +167,15 @@ code {
   border-left: 1px solid var(--border);
   border-right: 1px solid var(--border);
 }
-.editor-host,
-.editor-host .cm-editor {
+.editor-wrap {
+  display: flex;
+  flex-direction: column;
   height: 100%;
+}
+.editor-host {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 .side {
   width: 340px;
@@ -257,31 +265,240 @@ button.tb.primary:hover:not(:disabled),
 
 /* ------------------------------------------------------------------ editor */
 
-.cm-editor {
-  background: var(--panel);
+/* the formatting bar (or nothing, in the Markdown and HTML views) and the view switch */
+.editor-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.format-bar {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 10px;
+}
+.seg.view-switch {
+  flex: none;
+  margin: 5px 10px 5px 0;
+}
+.seg.view-switch button {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.source-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.source-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 10px 5px 28px;
+}
+.source-bar button.fmt {
+  padding: 3px 10px;
+  font-size: 13px;
+}
+textarea.source {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  border: none;
+  border-radius: 0;
+  padding: 10px 28px 40px;
+  background: transparent;
   color: var(--text);
+  font-family: Consolas, 'SF Mono', Menlo, monospace;
+  font-size: calc(var(--editor-size, 15px) - 1px);
+  line-height: 1.55;
+  outline: none;
+  white-space: pre-wrap;
 }
-.cm-content {
+.format-bar .fmt-block {
+  width: auto;
+  padding: 3px 6px;
+  font-size: 13px;
+}
+.format-bar button.fmt {
+  min-width: 30px;
+  padding: 3px 7px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 13px;
+}
+.format-bar button.fmt.on {
+  background: var(--accent-soft, rgba(47, 111, 237, 0.16));
+  border-color: var(--border);
+}
+.format-bar button.fmt code {
+  font-size: 12px;
+}
+.fmt-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 5px;
+  background: var(--border);
+}
+.fmt-table {
+  display: contents;
+}
+.link-box {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 10px;
+  z-index: 30;
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.link-box input {
+  width: 320px;
+}
+
+/* the article, shown as it will read */
+.article {
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 18px 28px 40px;
+  outline: none;
+  color: var(--text);
+  font-family: var(--font-doc);
   font-size: var(--editor-size, 15px);
+  line-height: 1.65;
+  caret-color: var(--text);
+  overflow-wrap: break-word;
 }
-.cm-cursor {
-  border-left-color: var(--text) !important;
+.article > * {
+  margin: 0;
 }
-.cm-selectionBackground {
-  background: rgba(47, 111, 237, 0.3) !important;
+.article > * + * {
+  margin-top: 0.8em;
 }
-.cm-misspelled {
+.article h1 {
+  font-size: 1.75em;
+  line-height: 1.25;
+}
+.article h2 {
+  font-size: 1.4em;
+  line-height: 1.3;
+}
+.article h3 {
+  font-size: 1.18em;
+  line-height: 1.35;
+}
+.article h4,
+.article h5,
+.article h6 {
+  font-size: 1em;
+}
+.article > * + h2,
+.article > * + h3 {
+  margin-top: 1.3em;
+}
+.article ul,
+.article ol {
+  padding-left: 1.6em;
+}
+.article li p {
+  margin: 0;
+}
+.article li + li {
+  margin-top: 0.25em;
+}
+.article a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.article code {
+  font-family: var(--font-editor);
+  font-size: 0.9em;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.article pre {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+}
+.article pre code {
+  padding: 0;
+  border: none;
+  background: none;
+}
+.article img {
+  max-width: 100%;
+  height: auto;
+  vertical-align: bottom;
+  border-radius: 4px;
+}
+.mw-image.ProseMirror-selectednode img,
+.mw-image.broken.ProseMirror-selectednode {
+  outline: 3px solid var(--accent);
+}
+.mw-image.broken {
+  display: inline-block;
+  padding: 4px 10px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.article table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+}
+.article th,
+.article td {
+  border: 1px solid var(--border);
+  padding: 5px 8px;
+  vertical-align: top;
+  text-align: left;
+}
+.article th {
+  background: var(--bg);
+  font-weight: 600;
+}
+.article .selectedCell {
+  background: rgba(47, 111, 237, 0.16);
+}
+.article p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+.ProseMirror-gapcursor:after {
+  border-top-color: var(--text);
+}
+.mw-misspelled {
   text-decoration: underline wavy var(--danger);
   text-decoration-skip-ink: none;
 }
-.cm-keyword {
+.mw-keyword {
   border-bottom: 2px solid var(--kw-line);
   background: var(--kw-bg);
 }
-.cm-keyword-main {
+.mw-keyword-main {
   border-bottom-width: 3px;
   background: var(--kw-main-bg);
-  font-weight: 600;
 }
 
 /* --------------------------------------------------------------- synonyms */
@@ -1053,6 +1270,83 @@ mark.copied {
 .diff-box ins {
   background: color-mix(in srgb, var(--ok) 25%, transparent);
   text-decoration: none;
+}
+/* before and after drawn as the article reads */
+.diff-box.doc-diff {
+  white-space: normal;
+  font-family: var(--font-doc);
+}
+.doc-diff > * {
+  margin: 0;
+}
+.doc-diff > * + * {
+  margin-top: 0.6em;
+}
+.doc-diff h1 {
+  font-size: 1.35em;
+}
+.doc-diff h2 {
+  font-size: 1.2em;
+}
+.doc-diff h3,
+.doc-diff h4,
+.doc-diff h5,
+.doc-diff h6 {
+  font-size: 1.05em;
+}
+.doc-diff h1,
+.doc-diff h2,
+.doc-diff h3,
+.doc-diff h4,
+.doc-diff h5,
+.doc-diff h6 {
+  line-height: 1.3;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text);
+}
+.doc-diff ul,
+.doc-diff ol {
+  padding-left: 1.4em;
+}
+.doc-diff pre {
+  white-space: pre-wrap;
+  font-family: Consolas, 'SF Mono', Menlo, monospace;
+  font-size: 0.9em;
+}
+.doc-diff code {
+  font-family: Consolas, 'SF Mono', Menlo, monospace;
+  font-size: 0.9em;
+}
+.doc-diff table {
+  border-collapse: collapse;
+  font-size: 0.92em;
+}
+.doc-diff th,
+.doc-diff td {
+  border: 1px solid var(--border);
+  padding: 2px 6px;
+  text-align: left;
+  vertical-align: top;
+}
+.doc-diff .diff-link {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.doc-diff .diff-pic {
+  padding: 0 4px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+}
+/* a whole block that is new or gone (or changed its kind, such as a paragraph made a heading) */
+.doc-diff .changed-del {
+  box-shadow: -3px 0 0 color-mix(in srgb, var(--danger) 70%, transparent);
+  padding-left: 4px;
+}
+.doc-diff .changed-ins {
+  box-shadow: -3px 0 0 color-mix(in srgb, var(--ok) 70%, transparent);
+  padding-left: 4px;
 }
 .stream-box {
   margin: 10px 0;

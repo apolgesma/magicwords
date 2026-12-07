@@ -136,6 +136,10 @@ export interface MagicWordsApi {
   /** a CSV or text file of keywords for Bulk */
   openCsvDialog(): Promise<{ name: string; text: string } | null>
   saveTextDialog(defaultName: string, content: string): Promise<string | null>
+  /** the clipboard's text and, when it has some, its HTML (copied from a web page or Word) */
+  readClipboard(): Promise<{ text: string; html: string }>
+  /** put formatted text on the clipboard: other apps paste the HTML, plain editors the text */
+  writeClipboard(content: { text: string; html?: string }): Promise<void>
   recentFiles(): Promise<string[]>
   /** save the article as Word, a web page, Markdown or plain text; null if cancelled */
   exportArticle(req: ArticleExportRequest): Promise<string | null>
@@ -364,6 +368,8 @@ const names = {
   openArticlePath: 0,
   openCsvDialog: 0,
   saveTextDialog: 0,
+  readClipboard: 0,
+  writeClipboard: 0,
   recentFiles: 0,
   exportArticle: 0,
   appSettings: 0,

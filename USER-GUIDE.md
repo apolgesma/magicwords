@@ -11,7 +11,7 @@ How to use MagicWords to write articles with AI or from your own text, rewrite t
 ## 2. Set up a project
 
 - On the left, pick or create a **Project** with the **+** button. A project holds your articles, keywords and Keep exact words.
-- **Open** loads a file (.txt, .md, .docx, .rtf, .doc). **Paste** takes text from the clipboard. You can also drag a file onto the window.
+- **Open** loads a file (.txt, .md, .docx, .rtf, .doc, .html). Word files and web pages keep their headings, bold, links, lists, tables and pictures; a Word file's pictures are saved to Documents/MagicWords/Images. **Paste** takes the clipboard, with its formatting when it was copied from a web page, Word or Google Docs. You can also drag a file onto the window.
 
 ### Start from a format (optional)
 
@@ -42,6 +42,12 @@ How to use MagicWords to write articles with AI or from your own text, rewrite t
 5. **Keep exact** lists words and names that must never change, such as brand names and product names. The AI is told to keep them, and a rewrite that drops one is refused.
 6. **Save** (`Ctrl+S`) stores the article as a text file. **Save here** in the library (`Ctrl+Shift+S`) stores it in the project. **Export** (`Ctrl+E`) saves it as a Word document, a web page, Markdown or plain text (see section 7).
 
+**Formatting.** The bar above the article sets the text style (Normal text, Title, Heading, Subheading, Small heading), bold, italic, strikethrough and code, adds links (`Ctrl+K`), bulleted and numbered lists and tables. Inside a table, buttons add and delete rows and columns. You can also type `## ` at the start of a line for a heading, or `- ` for a list. Pasting keeps the formatting of web pages, Word and Google Docs; plain text such as an AI chat's answer is read as Markdown, so its headings and bold come through. `Ctrl+Shift+V` pastes plain text as it is.
+
+**Formatted, Markdown and HTML.** The switch at the top right of the article shows it formatted (where you normally work), as Markdown, or as HTML for a website. You can edit in all three: changes reach the article after a short pause, and **Copy Markdown** or **Copy HTML** copies it. MagicWords keeps the article as Markdown underneath; that is what is saved, checked and exported.
+
+**Before and after.** AI edit and Rewrite article show both versions formatted, with removed words struck through in red and new words in green. A line down the side marks a paragraph, heading, list or table that is new, gone, or changed kind (for example a paragraph that became a heading).
+
 **Versions.** A library article keeps up to 30 earlier versions, listed under **Versions** in the library panel. Rewrite article adds one automatically ("Before AI rewrite"), and **Keep now** saves the text as it is. Click a version to put it back in the editor (`Ctrl+Z` undoes that).
 
 **Old spun articles.** Earlier versions of MagicWords wrote spintax such as `{big|large|huge}`. Spinning has been removed. When you open or paste spun text, each group is replaced by its first option, and MagicWords says so. Articles already in your library were changed the same way the first time this version started; the spun text is kept as a version called "With spins (before spinning was removed)".
@@ -52,6 +58,8 @@ How to use MagicWords to write articles with AI or from your own text, rewrite t
 | `Ctrl+Shift+S`      | Save to the library         |
 | `Ctrl+E`            | Export                      |
 | `Ctrl+R`            | Rewrite the article with AI |
+| `Ctrl+B` / `Ctrl+I` | Bold / italic               |
+| `Ctrl+K`            | Add or change a link        |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo                 |
 | `Ctrl+,`            | Settings                    |
 | `Ctrl+/`            | The full list of shortcuts  |
@@ -66,7 +74,7 @@ The tabs on the right:
 - **SEO:** a 0-100 score with about 20 checks. Each has a fix hint and a "show" button. The Page details form has a search-result preview.
 - **AI search:** a 0-100 score for how well the article suits AI answers, plus Article and FAQ JSON-LD to copy.
 
-The checks read the article's structure from simple Markdown:
+The checks read the article's structure: its title, headings, lists, links and pictures. Set them with the formatting bar; in the Markdown view they look like this:
 
 ```
 # Your title                      one per article
@@ -112,8 +120,10 @@ The **Quality** tab gathers everything into one 0-100 score: SEO, AI search, key
 | ---------- | ------------------------------------------------------------------------------------------------------ |
 | Word       | A .docx with real headings, numbered and bulleted lists, links and tables                              |
 | Web page   | A .html page with the title tag, description and author from the SEO tab's Page details                |
-| Markdown   | A .md file, the text exactly as in the editor                                                          |
+| Markdown   | A .md file, the text exactly as in the Markdown view                                                   |
 | Plain text | A .txt without the Markdown marks: `#`, `**` and `[link](url)` become plain words and "text (address)" |
+
+**Copy formatted** (Word and Web page) puts the article on the clipboard with its formatting, ready to paste into WordPress, Google Docs, Word or an email.
 
 The preview shows exactly what will be saved. A Word file contains the pictures themselves; a picture that cannot be fetched leaves an "[Image: description]" note. Web page and Markdown exports copy pictures from this computer into a folder next to the file.
 

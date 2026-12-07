@@ -102,6 +102,18 @@ export function ExportDialog({
       footer={
         <>
           {note && <span className={note.bad ? 'flash error' : 'flash'}>{note.text}</span>}
+          {(format === 'docx' || format === 'html') && (
+            <button
+              onClick={() =>
+                void window.mw
+                  .writeClipboard({ html: renderBodyHtml(blocks), text: renderPlainText(blocks) })
+                  .then(() => flash('Copied with its formatting'))
+              }
+              title="Copy the article with its headings, bold, links and tables, to paste into WordPress, Google Docs, Word or an email"
+            >
+              Copy formatted
+            </button>
+          )}
           {format !== 'docx' && (
             <button
               onClick={() =>

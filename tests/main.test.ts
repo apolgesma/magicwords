@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { buildFileName, sanitizeFileName } from '@core/text/filename'
@@ -75,6 +75,58 @@ describe('readArticleFile', () => {
     const r = await readArticleFile(resolve(import.meta.dirname, 'fixtures/sample.docx'))
     expect(r.name).toBe('sample.docx')
     expect(r.text).toBe('The quick brown fox.\n\nCafé jumps over the lazy dog.')
+  })
+
+  it("reads a Word file's formatting, saving its pictures once", async () => {
+    const { Document, HeadingLevel, ImageRun, Packer, Paragraph, TextRun } = await import('docx')
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64'
+    )
+    const word = new Document({
+      sections: [
+        {
+          children: [
+            new Paragraph({ text: 'Tea', heading: HeadingLevel.HEADING_1 }),
+            new Paragraph({
+              children: [
+                new TextRun({ text: 'Strong', bold: true }),
+                new ImageRun({
+                  type: 'png',
+                  data: png,
+                  transformation: { width: 10, height: 10 },
+                  altText: { name: 'dot', title: 'dot', description: 'A dot' }
+                })
+              ]
+            })
+          ]
+        }
+      ]
+    })
+    const p = join(dir, 'My tea.docx')
+    writeFileSync(p, await Packer.toBuffer(word))
+    const pics = join(dir, 'pics')
+    const r = await readArticleFile(p, { pictureFolder: pics })
+    expect(r.text).toContain('Tea')
+    expect(r.html).toContain('<h1>Tea</h1>')
+    expect(r.html).toContain('<strong>Strong</strong>')
+    const src = /<img [^>]*src="([^"]+)"/.exec(r.html ?? '')?.[1] ?? ''
+    expect(src).toMatch(/^file:\/\/.*\/pics\/My-tea-[0-9a-f]{12}\.png$/)
+    expect(readdirSync(pics)).toHaveLength(1)
+    // opened again: the same picture file
+    await readArticleFile(p, { pictureFolder: pics })
+    expect(readdirSync(pics)).toHaveLength(1)
+    // without a folder the pictures are left out
+    expect((await readArticleFile(p)).html).not.toMatch(/src="[^"]/)
+  })
+
+  it('reads web pages as HTML with their address', async () => {
+    const p = join(dir, 'page.html')
+    writeFileSync(p, '<html><body><h1>Hi</h1><img src="cup.jpg"></body></html>')
+    const r = await readArticleFile(p)
+    expect(r.html).toContain('<h1>Hi</h1>')
+    expect(r.text).toBe('')
+    expect(r.base).toMatch(/^file:\/\/.*\/page\.html$/)
   })
 
   it('rejects unsupported types, missing files and broken documents with a clear error', async () => {

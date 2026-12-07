@@ -10,6 +10,8 @@ import {
 import { findPhraseRanges } from '../core/text/phrases'
 import { matchCase } from '../core/text/case'
 import { flattenSpintax, hasSpintax } from '../core/text/legacySpintax'
+import { htmlToMarkdown, isFormattedHtml } from '../core/doc/html'
+import type { OpenedFile } from '../shared/api'
 import { keywordForms } from '../core/seo/keywords'
 import { articleSchema, extractFaq, faqSchema, toJsonLdScript } from '../core/seo/schema'
 import { EMPTY_META, type KeywordInput, type PageMeta, type TextRange } from '../core/seo/types'
@@ -60,7 +62,7 @@ import { ImageDialog } from './dialogs/ImageDialog'
 import { imageContext, type ImageContext } from '../core/images/context'
 import { insertBlock } from '../core/images/markdown'
 import { Editor } from './editor/Editor'
-import type { EditorCallbacks, EditorController } from './editor/codemirror'
+import type { EditorCallbacks, EditorController } from './editor/types'
 import { useChecks, type SideTab } from './lib/useChecks'
 import { useJob } from './lib/useJob'
 import {
@@ -475,38 +477,53 @@ export function App(): ReactElement {
     [loadText, flash]
   )
 
+  /** An opened file's article: Word files and web pages keep their formatting. */
+  const loadFile = useCallback(
+    (f: OpenedFile) => {
+      const text =
+        f.html !== undefined
+          ? htmlToMarkdown(f.html, { base: f.base, page: /\.html?$/i.test(f.name) })
+          : f.text
+      loadOutside(text, f.name)
+    },
+    [loadOutside]
+  )
+
   const openFile = useCallback(async () => {
     if (!confirmDiscard()) return
     try {
       const f = await window.mw.openArticleDialog()
       if (f) {
-        loadOutside(f.text, f.name)
+        loadFile(f)
         setRecent(await window.mw.recentFiles())
       }
     } catch (e) {
       fail(e)
     }
-  }, [confirmDiscard, loadOutside, fail])
+  }, [confirmDiscard, loadFile, fail])
 
   const openPath = useCallback(
     async (path: string) => {
       if (!confirmDiscard()) return
       try {
         const f = await window.mw.openArticlePath(path)
-        loadOutside(f.text, f.name)
+        loadFile(f)
         setRecent(await window.mw.recentFiles())
       } catch (e) {
         fail(e)
       }
     },
-    [confirmDiscard, loadOutside, fail]
+    [confirmDiscard, loadFile, fail]
   )
 
   const pasteText = useCallback(async () => {
     try {
-      const t = await navigator.clipboard.readText()
-      if (!t.trim()) return flash('The clipboard has no text')
-      if (confirmDiscard()) loadOutside(t.replace(/\r\n?/g, '\n'), 'Pasted text')
+      const { text: t, html } = await window.mw.readClipboard()
+      if (!t.trim() && !html.trim()) return flash('The clipboard has no text')
+      if (!confirmDiscard()) return
+      // formatting copied from a web page, Word or Google Docs comes along
+      if (html && isFormattedHtml(html)) loadOutside(htmlToMarkdown(html), 'Pasted text')
+      else loadOutside(t.replace(/\r\n?/g, '\n'), 'Pasted text')
     } catch {
       flash('Could not read the clipboard. Click in the editor and press Ctrl+V instead.')
     }
@@ -684,14 +701,14 @@ export function App(): ReactElement {
       // spell check underlines the typo
       setSpell(true)
       await until('misspelling underlined', () =>
-        [...document.querySelectorAll('.cm-misspelled')].some((e) => e.textContent === 'recieve')
+        [...document.querySelectorAll('.mw-misspelled')].some((e) => e.textContent === 'recieve')
       )
-      steps.misspelled = [...document.querySelectorAll('.cm-misspelled')].map((e) => e.textContent)
+      steps.misspelled = [...document.querySelectorAll('.mw-misspelled')].map((e) => e.textContent)
 
       // right-click a misspelled word: suggestions appear and picking one fixes the text
-      const typoAt = c.view.coordsAtPos(c.getText().indexOf('recieve') + 2)
+      const typoAt = c.coordsAt(c.getText().indexOf('recieve') + 2)
       if (!typoAt) throw new Error('no coordinates for the misspelled word')
-      document.querySelector('.cm-content')?.dispatchEvent(
+      document.querySelector('.article')?.dispatchEvent(
         new MouseEvent('contextmenu', {
           bubbles: true,
           cancelable: true,
@@ -713,7 +730,7 @@ export function App(): ReactElement {
       await until(
         'underline gone',
         () =>
-          ![...document.querySelectorAll('.cm-misspelled')].some((e) => e.textContent === 'recieve')
+          ![...document.querySelectorAll('.mw-misspelled')].some((e) => e.textContent === 'recieve')
       )
 
       // the export dialog opens at once and remembers the format chosen
@@ -798,7 +815,7 @@ export function App(): ReactElement {
         () => document.querySelector('.kw-card strong')?.textContent === 'herbal tea'
       )
       await until('keyword highlighted in the editor', () =>
-        document.querySelector('.cm-keyword-main')
+        document.querySelector('.mw-keyword-main')
       )
       setInput(
         document.querySelector('input[aria-label="Add a secondary keyword"]') as HTMLInputElement,
@@ -858,12 +875,11 @@ export function App(): ReactElement {
       if (!headingItem?.classList.contains('fail'))
         throw new Error('expected the skipped heading level to be flagged')
       ;(headingItem.querySelector('button.link') as HTMLButtonElement).click()
+      // the heading's words are selected (its ### marks are not shown in the editor)
       await until('editor jumped to the heading', () =>
-        c.view.state
-          .sliceDoc(c.getSelection().from, c.getSelection().to)
-          .startsWith('### Pick your herbs')
+        c.getText().slice(c.getSelection().from, c.getSelection().to).startsWith('Pick your herbs')
       )
-      steps.jumpedTo = c.view.state.sliceDoc(c.getSelection().from, c.getSelection().to)
+      steps.jumpedTo = c.getText().slice(c.getSelection().from, c.getSelection().to)
 
       // AI search tab and the two schema dialogs
       tabButton('AI search').click()
@@ -1043,6 +1059,35 @@ export function App(): ReactElement {
       await closeModal()
       for (const k of await window.mw.listKeywords(pid))
         if (k.kind === 'protected' && k.keyword === 'fox') await window.mw.removeKeyword(k.id)
+      await wait(300)
+
+      // 4a. before and after read as the article does: formatting shown, no Markdown marks
+      load(
+        '## The quick guide\n\nThe **quick** fox helps the [big dog](https://example.com).\n\n- A happy farmer\n- An old cat'
+      )
+      c.setSelection(0, c.getText().length)
+      toolbarBtn('AI edit').click()
+      await until('edit dialog (formatted)', () => modalHas('AI edit') && modalBtn('Rewrite'))
+      modalBtn('Rewrite').click()
+      const pair = await until('formatted before and after', () =>
+        document.querySelector('.diff-pair ins') ? document.querySelector('.diff-pair') : null
+      )
+      const diffFormatted = {
+        heading: !!pair.querySelector('.doc-diff h2'),
+        list: pair.querySelectorAll('.doc-diff li').length,
+        boldChange: pair.querySelector('ins strong')?.textContent,
+        markdownMarks: /\*\*|\]\(|##/.test(pair.textContent ?? '')
+      }
+      steps.diffFormatted = diffFormatted
+      if (
+        !diffFormatted.heading ||
+        diffFormatted.list !== 4 ||
+        diffFormatted.boldChange !== 'swift' ||
+        diffFormatted.markdownMarks
+      )
+        throw new Error('the before and after is not shown formatted')
+      if (endTab === 'aidiff') return { ok: true, steps }
+      await closeModal()
 
       // 4b. Rewrite article: three parts, keep two, the original is kept as a version
       {
@@ -1681,7 +1726,7 @@ export function App(): ReactElement {
       )
       await until(
         'bigger editor text',
-        () => getComputedStyle(document.querySelector('.cm-content') as Element).fontSize === '18px'
+        () => getComputedStyle(document.querySelector('.article') as Element).fontSize === '18px'
       )
       const keptSettings = await window.mw.appSettings()
       if (keptSettings.theme !== 'dark' || keptSettings.editorFontSize !== 18)
@@ -1768,6 +1813,124 @@ export function App(): ReactElement {
       await closeModal()
       setMeta(EMPTY_META)
 
+      // the formatting bar and its shortcuts write Markdown underneath
+      const fmt = (name: string): HTMLButtonElement =>
+        document.querySelector(`.format-bar button[aria-label^="${name}"]`) as HTMLButtonElement
+      const pressInArticle = (key: string): void => {
+        document.querySelector('.article')?.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key,
+            ctrlKey: !IS_MAC,
+            metaKey: IS_MAC,
+            bubbles: true,
+            cancelable: true
+          })
+        )
+      }
+      load('One two three.\n\nSecond paragraph.')
+      c.setSelection(4, 7) // "two"
+      fmt('Bold').click()
+      await until('bold from the bar', () => c.getText().startsWith('One **two** three.'))
+      pressInArticle('i')
+      await until(
+        'italic from Ctrl+I',
+        () =>
+          c.getText().startsWith('One ***two*** three.') ||
+          c.getText().startsWith('One **_two_** three.')
+      )
+      fmt('Link').click()
+      const linkInput = await until('link box', () =>
+        document.querySelector<HTMLInputElement>('.link-box input')
+      )
+      setInput(linkInput, 'https://example.com/tea')
+      button('Add link').click()
+      await until('link added', () => c.getText().includes('](https://example.com/tea)'))
+      setSelect(
+        document.querySelector('.format-bar select[aria-label="Text style"]') as HTMLSelectElement,
+        '2'
+      )
+      await until('heading from the bar', () => c.getText().startsWith('## One '))
+      c.setSelection(c.getText().indexOf('Second') + 2, c.getText().indexOf('Second') + 2)
+      fmt('Bulleted list').click()
+      await until('list from the bar', () => c.getText().includes('\n\n- Second paragraph.'))
+      fmt('Insert a table').click()
+      await until('table from the bar', () => c.getText().includes('| --- | --- | --- |'))
+      // Ctrl+E is Export, not code; Ctrl+Shift+X is strikethrough
+      const beforeKeys = c.getText()
+      pressInArticle('e')
+      await until('export opened by Ctrl+E', () => modalHas('Export'))
+      await closeModal()
+      steps.ctrlEKeepsText = c.getText() === beforeKeys
+      if (!steps.ctrlEKeepsText) throw new Error('Ctrl+E changed the article')
+      steps.formatted = c.getText().split('\n\n').slice(0, 3)
+      if (!c.getText().includes('- Second paragraph.\n\n| ')) {
+        throw new Error('the table split the list')
+      }
+      for (let i = 0; i < 6; i++) c.undo()
+      await until('formatting undone', () => c.getText().startsWith('One two three.'))
+      steps.formatUndone = c.getText()
+
+      // HTML in: the Paste button keeps the formatting of a web page, Word or Google Docs
+      setDirty(false)
+      await wait(50)
+      // the clipboard is the computer's own: what was on it goes back afterwards
+      const clipBefore = await window.mw.readClipboard()
+      await window.mw.writeClipboard({
+        html:
+          '<meta charset="utf-8"><h2>From the web</h2><p>Some <b>bold</b> and ' +
+          '<a href="https://example.com/x">a link</a>.</p>' +
+          '<ul><li>One<ul><li>Inner</li></ul></li></ul><script>alert(1)</script>',
+        text: 'From the web'
+      })
+      toolbarBtn('Paste').click()
+      await until('HTML pasted', () => c.getText().startsWith('## From the web'))
+      steps.htmlPasted = c.getText()
+      if (
+        steps.htmlPasted !==
+        '## From the web\n\nSome **bold** and [a link](https://example.com/x).\n\n- One\n- Inner'
+      )
+        throw new Error('pasted HTML read wrongly')
+
+      // the HTML and Markdown views: what is typed there reaches the article, and changes
+      // made elsewhere show there
+      const viewBtn = (name: string): HTMLButtonElement =>
+        [...document.querySelectorAll<HTMLButtonElement>('.view-switch button')].find(
+          (b) => b.textContent === name
+        ) as HTMLButtonElement
+      const sourceArea = (label: string): HTMLTextAreaElement | null =>
+        document.querySelector<HTMLTextAreaElement>(`textarea.source[aria-label="${label}"]`)
+      viewBtn('HTML').click()
+      const htmlArea = await until('HTML view', () => sourceArea('Article HTML'))
+      steps.htmlView = htmlArea.value.includes('<strong>bold</strong>')
+      if (!steps.htmlView) throw new Error('the HTML view does not show the article')
+      setArea(htmlArea, htmlArea.value.replace('<strong>bold</strong>', '<em>slanted</em>'))
+      await until('HTML edit in the article', () => c.getText().includes('Some *slanted* and'))
+      button('Copy HTML').click()
+      await wait(200)
+      steps.htmlCopied = (await window.mw.readClipboard()).text.includes('<em>slanted</em>')
+      viewBtn('Markdown').click()
+      const mdArea = await until('Markdown view', () => sourceArea('Article Markdown'))
+      steps.markdownView = mdArea.value === c.getText()
+      c.applyText(c.getText() + '\n\nAdded elsewhere.')
+      await until('Markdown view follows', () => mdArea.value.endsWith('Added elsewhere.'))
+      viewBtn('Formatted').click()
+      await until('formatted again', () => document.querySelector('.format-bar'))
+
+      // HTML out: Export's Copy formatted puts HTML and text on the clipboard
+      pressInArticle('e')
+      await until('export for copy', () => modalHas('Export'))
+      ;[...document.querySelectorAll<HTMLButtonElement>('.modal [role="radio"]')]
+        .find((b) => b.textContent === 'Word')
+        ?.click()
+      await until('copy formatted', () => button('Copy formatted')).then((b) => b.click())
+      await until('copied note', () => modalHas('Copied with its formatting'))
+      const clip = await window.mw.readClipboard()
+      steps.copiedFormatted =
+        clip.html.includes('<h2>From the web</h2>') && clip.text.includes('From the web')
+      if (!steps.copiedFormatted) throw new Error('Copy formatted put the wrong clipboard')
+      await closeModal()
+      await window.mw.writeClipboard(clipBefore.html ? clipBefore : { text: clipBefore.text })
+
       // text spun by older versions comes in as its first option, and the writer is told
       loadOutside('A {big|large|{huge|vast}} dog \\{not a spin\\}.', 'Old spun text')
       await until('spun text flattened', () => c.getText() === 'A big dog {not a spin}.')
@@ -1816,6 +1979,30 @@ export function App(): ReactElement {
         modalBtn('Rewrite').click()
         await until('rewrite parts', () => document.querySelector('.rewrite-part'))
         await wait(300)
+      }
+
+      // end state for a screenshot of formatted text (MW_END_TAB=format)
+      if (endTab === 'format' || endTab === 'html') {
+        tabButton('Synonyms').click()
+        load(
+          [
+            '# Brewing Herbal Tea',
+            'Steep **chamomile** for *five minutes*, then read [our guide](https://example.com). Use `95°C` water, ~~not boiling~~.',
+            '## What you need',
+            '1. A teapot\n2. Dried herbs\n3. A timer',
+            '| Herb | Minutes | Best for |\n| --- | --- | --- |\n| Chamomile | 5 | Sleep |\n| Peppermint | 7 | Digestion |',
+            '![A cup of tea](missing-picture.jpg)'
+          ].join('\n\n')
+        )
+        c.setSelection(9, 18)
+        if (endTab === 'html') {
+          ;[...document.querySelectorAll<HTMLButtonElement>('.view-switch button')]
+            .find((b) => b.textContent === 'HTML')
+            ?.click()
+          await until('HTML view', () => document.querySelector('textarea.source'))
+        }
+        await wait(300)
+        return { ok: true, steps }
       }
 
       // end states for screenshots of the image dialog (MW_END_TAB=images-stock, images-ai)

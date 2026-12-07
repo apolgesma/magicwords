@@ -1,4 +1,4 @@
-import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, shell } from 'electron'
 import { channel, type KeywordKind, type MagicWordsApi } from '../shared/api'
 import type { PageMeta } from '../core/seo/types'
 import { ARTICLE_FORMATS, type ArticleFormat } from '../core/formats'
@@ -119,14 +119,25 @@ export function registerIpc(
 
     lookupSynonyms: (word) => s.lookupSynonyms(str(word, 'word', 500)),
     openArticleDialog: async () => {
-      const path = await openOne('Articles', ['txt', 'docx', 'doc', 'rtf', 'md', 'text'])
+      const path = await openOne('Articles', [
+        'txt',
+        'docx',
+        'doc',
+        'rtf',
+        'md',
+        'html',
+        'htm',
+        'text'
+      ])
       if (!path) return null
-      const file = await readArticleFile(path)
+      const file = await readArticleFile(path, { pictureFolder: parts.images.folder })
       s.library.pushRecentFile(path)
       return file
     },
     openArticlePath: async (path) => {
-      const file = await readArticleFile(str(path, 'path', 2000))
+      const file = await readArticleFile(str(path, 'path', 2000), {
+        pictureFolder: parts.images.folder
+      })
       s.library.pushRecentFile(file.path)
       return file
     },
@@ -135,6 +146,22 @@ export function registerIpc(
       if (!path) return null
       const f = await readPlainFile(path)
       return { name: f.name, text: f.text }
+    },
+    readClipboard: async () => {
+      let html = ''
+      for (const item of await clipboard.read()) {
+        if (item.types.includes('text/html')) {
+          html = await (await item.getType('text/html')).text()
+          break
+        }
+      }
+      return { text: await clipboard.readText(), html }
+    },
+    writeClipboard: async (content) => {
+      const c = obj(content, 'clipboard')
+      const parts: Record<string, string> = { 'text/plain': str(c.text, 'text') }
+      if (c.html !== undefined) parts['text/html'] = str(c.html, 'html')
+      await clipboard.write([new ClipboardItem(parts)])
     },
     saveTextDialog: (defaultName, content) =>
       saveAs(str(defaultName, 'file name', 255), str(content, 'content')),
