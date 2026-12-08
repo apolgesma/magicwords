@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
-import { MAX_INSTRUCTIONS } from '../../core/ai/prompts'
+import { estimateTokens } from '../../core/ai/estimate'
 import type { SavedPrompts } from '../../shared/api'
 
 interface Props {
@@ -193,8 +193,7 @@ export function InstructionsField({
           onChange(e.target.value)
         }}
         onKeyDown={(e) => e.stopPropagation()}
-        maxLength={MAX_INSTRUCTIONS}
-        rows={4}
+        rows={value.length > 600 ? 12 : 4}
         placeholder={placeholder}
         disabled={disabled}
       />
@@ -202,8 +201,8 @@ export function InstructionsField({
         {error ? <span className="warn-text">{error} </span> : null}
         {edited ? `Changed from "${current.name}": use Save as… to keep the change. ` : ''}
         {hint}{' '}
-        {value.length > MAX_INSTRUCTIONS * 0.8 &&
-          `${value.length.toLocaleString()} of ${MAX_INSTRUCTIONS.toLocaleString()} characters.`}
+        {value.length > 2000 &&
+          `${value.length.toLocaleString()} characters, about ${estimateTokens(value).toLocaleString()} tokens added to each request.`}
       </small>
     </div>
   )

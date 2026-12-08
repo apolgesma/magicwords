@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react'
 import { MAX_BULK, parseBulkInput } from '../../core/ai/bulkInput'
 import { estimateArticle, estimateTokens, sectionsForWords } from '../../core/ai/estimate'
-import { joinInstructions, MAX_INSTRUCTIONS } from '../../core/ai/prompts'
+import { joinInstructions } from '../../core/ai/prompts'
 import { formatUsd } from '../../core/ai/models'
 import { formatSections, type ArticleFormat } from '../../core/formats'
 import { FormatSelect } from '../components/FormatSelect'
@@ -275,12 +275,6 @@ export function BulkDialog({
               {ownCount > 0 &&
                 ` · ${ownCount} with ${ownCount === 1 ? 'its' : 'their'} own instructions`}
             </span>
-            {parsed.longInstructions > 0 && (
-              <span className="warn-text">
-                {parsed.longInstructions} row{parsed.longInstructions === 1 ? '' : 's'} had
-                instructions over {MAX_INSTRUCTIONS.toLocaleString()} characters: they were cut.
-              </span>
-            )}
           </div>
           <div className="form two">
             <label>

@@ -1,5 +1,5 @@
 import type { BulkItem } from '../core/ai/bulkInput'
-import { MAX_INSTRUCTIONS, type Brief, type DraftPart } from '../core/ai/prompts'
+import { type Brief, type DraftPart } from '../core/ai/prompts'
 import type { OutlineSection } from '../core/ai/parse'
 import type { MagicWordsApi } from '../shared/api'
 import { encodeAiError } from '../shared/aiError'
@@ -93,7 +93,7 @@ function briefFrom(v: unknown): Brief {
 /** Optional custom instructions: missing or blank means none. */
 function instructionsFrom(v: unknown): string | undefined {
   if (v === undefined) return undefined
-  const s = str(v, 'custom instructions', MAX_INSTRUCTIONS).trim()
+  const s = str(v, 'custom instructions').trim()
   return s || undefined
 }
 

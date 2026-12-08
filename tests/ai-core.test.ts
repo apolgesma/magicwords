@@ -26,7 +26,6 @@ import {
   editPrompt,
   instructionsRule,
   joinInstructions,
-  MAX_INSTRUCTIONS,
   metaPrompt,
   outlinePrompt,
   protectedRule,
@@ -335,10 +334,9 @@ describe('prompts', () => {
       'USER INSTRUCTIONS'
     )
 
-    // room for a bulk run's instructions plus a row's own, and never more
-    const long = instructionsRule('x'.repeat(MAX_INSTRUCTIONS * 3))
-    expect(long).toContain('x'.repeat(MAX_INSTRUCTIONS * 2))
-    expect(long).not.toContain('x'.repeat(MAX_INSTRUCTIONS * 2 + 1))
+    // no length limit: a long master prompt is sent whole
+    const long = 'Rule. '.repeat(5000).trim()
+    expect(instructionsRule(long)).toContain(long)
   })
 
   it('joins a run’s instructions and a row’s own', () => {

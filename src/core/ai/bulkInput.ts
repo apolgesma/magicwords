@@ -1,6 +1,5 @@
 import Papa from 'papaparse'
 import { isArticleFormat, type ArticleFormat } from '../formats'
-import { MAX_INSTRUCTIONS } from './prompts'
 
 /** The bulk generator writes at most this many articles in one run. */
 export const MAX_BULK = 50
@@ -22,8 +21,6 @@ export interface BulkInput {
   /** more than MAX_BULK were given: the rest were left out */
   overCap: number
   columns: string[]
-  /** rows whose instructions were longer than MAX_INSTRUCTIONS and were cut */
-  longInstructions: number
 }
 
 const BOM = 0xfeff
@@ -59,7 +56,6 @@ export function parseBulkInput(raw: string): BulkInput {
   const seen = new Set<string>()
   const items: BulkItem[] = []
   let columns: string[] = ['keyword']
-  let longInstructions = 0
 
   const add = (item: BulkItem): void => {
     const keyword = item.keyword.replace(/\s+/g, ' ').trim()
@@ -93,14 +89,13 @@ export function parseBulkInput(raw: string): BulkInput {
     for (const row of parsed.data) {
       const words = Number.parseInt(row.words ?? '', 10)
       const own = row.instructions?.trim() ?? ''
-      if (own.length > MAX_INSTRUCTIONS) longInstructions++
       add({
         keyword: row.keyword ?? '',
         audience: row.audience?.trim() || undefined,
         tone: row.tone?.trim() || undefined,
         words: Number.isFinite(words) && words >= 100 && words <= 5000 ? words : undefined,
         format: formatFromCell(row.format),
-        instructions: own.slice(0, MAX_INSTRUCTIONS).trim() || undefined
+        instructions: own || undefined
       })
     }
   } else {
@@ -109,5 +104,5 @@ export function parseBulkInput(raw: string): BulkInput {
   }
 
   const overCap = Math.max(0, items.length - MAX_BULK)
-  return { items: items.slice(0, MAX_BULK), ignored, overCap, columns, longInstructions }
+  return { items: items.slice(0, MAX_BULK), ignored, overCap, columns }
 }

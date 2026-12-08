@@ -3,7 +3,6 @@
  * wizard, Rewrite article and bulk runs. One may be the default, filled in when those open.
  * Kept as one JSON value in the settings table.
  */
-import { MAX_INSTRUCTIONS } from '../core/ai/prompts'
 
 export const MAX_PROMPT_NAME = 80
 export const MAX_SAVED_PROMPTS = 100
@@ -44,8 +43,6 @@ function cleanText(v: unknown): string {
   if (typeof v !== 'string') throw new Error('The prompt has no text.')
   const text = v.trim()
   if (!text) throw new Error('The prompt has no text.')
-  if (text.length > MAX_INSTRUCTIONS)
-    throw new Error(`A prompt can be at most ${MAX_INSTRUCTIONS.toLocaleString()} characters.`)
   return text
 }
 

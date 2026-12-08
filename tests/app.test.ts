@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MAX_INSTRUCTIONS } from '../src/core/ai/prompts'
 import { loadAppSettings, saveAppSettings } from '../src/main/appSettings'
 import {
   deletePrompt,
@@ -90,6 +89,13 @@ describe('saved prompts', () => {
     expect(s.prompts.map((p) => p.name)).toEqual(['BLOG STYLE'])
   })
 
+  it('saves a long master prompt whole', () => {
+    const store = memoryStore()
+    const long = '## Rule\n\nWrite well. '.repeat(2000).trim()
+    savePrompt(store, 'Master', long)
+    expect(loadSavedPrompts(store).prompts[0]?.text).toBe(long)
+  })
+
   it('keeps one default, which follows renames by case and goes with a delete', () => {
     const store = memoryStore()
     savePrompt(store, 'Blog', 'a')
@@ -108,7 +114,6 @@ describe('saved prompts', () => {
     expect(() => savePrompt(store, '  ', 'x')).toThrow(/name/)
     expect(() => savePrompt(store, 'n'.repeat(81), 'x')).toThrow(/at most 80/)
     expect(() => savePrompt(store, 'A', ' ')).toThrow(/no text/)
-    expect(() => savePrompt(store, 'A', 'x'.repeat(MAX_INSTRUCTIONS + 1))).toThrow(/at most/)
     expect(() => savePrompt(store, 42, 'x')).toThrow(/name/)
     for (let i = 0; i < MAX_SAVED_PROMPTS; i++) savePrompt(store, `P${i}`, 'x')
     expect(() => savePrompt(store, 'One more', 'x')).toThrow(/at most 100/)

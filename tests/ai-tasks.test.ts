@@ -3,7 +3,7 @@ import { startFakeAnthropic, type FakeAnthropic } from '../scripts/fakeAnthropic
 import { assembleArticle, fixSectionHeading, stripLeadingHeading } from '../src/core/ai/assemble'
 import { MAX_BULK, parseBulkInput } from '../src/core/ai/bulkInput'
 import { sectionsForWords } from '../src/core/ai/estimate'
-import { MAX_INSTRUCTIONS, type PromptSpec } from '../src/core/ai/prompts'
+import { type PromptSpec } from '../src/core/ai/prompts'
 import { runSeoCheck } from '../src/core/seo/seoCheck'
 import { AiClient, monthStartIso, type AiRunner, type RunResult } from '../src/main/ai/client'
 import { AiError } from '../src/main/ai/errors'
@@ -260,18 +260,16 @@ describe('reading a keyword list', () => {
     expect(r.columns).toEqual(['keyword', 'audience', 'tone', 'words'])
   })
 
-  it('reads an instructions column, also called "prompt", and cuts one that is too long', () => {
+  it('reads an instructions column, also called "prompt", and keeps long ones whole', () => {
     const r = parseBulkInput(
-      `keyword,instructions\nherbal tea,"Mention our shop, in Leeds."\ngreen tea,\nblack tea,${'x'.repeat(MAX_INSTRUCTIONS + 10)}\n`
+      `keyword,instructions\nherbal tea,"Mention our shop, in Leeds."\ngreen tea,\nblack tea,${'x'.repeat(30000)}\n`
     )
     expect(r.items.map((i) => i.instructions)).toEqual([
       'Mention our shop, in Leeds.',
       undefined,
-      'x'.repeat(MAX_INSTRUCTIONS)
+      'x'.repeat(30000)
     ])
-    expect(r.longInstructions).toBe(1)
     expect(parseBulkInput('Keyword;Prompt\na;Be brief.').items[0]?.instructions).toBe('Be brief.')
-    expect(parseBulkInput('just a keyword').longInstructions).toBe(0)
   })
 
   it('reads semicolon CSV files and a plural header', () => {

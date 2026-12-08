@@ -42,9 +42,6 @@ export function protectedRule(protectedPhrases: string[]): string {
   return `These words and phrases must appear exactly as written, never changed, translated or removed: ${list.map((p) => `"${p}"`).join(', ')}.`
 }
 
-/** The longest custom instructions accepted, in characters. */
-export const MAX_INSTRUCTIONS = 2000
-
 /** A bulk run's instructions and one row's own instructions, put together. */
 export function joinInstructions(...parts: Array<string | undefined>): string | undefined {
   const text = parts
@@ -60,8 +57,7 @@ export function joinInstructions(...parts: Array<string | undefined>): string | 
  * format stays, so the answer can still be read.
  */
 export function instructionsRule(instructions: string | undefined): string {
-  // a bulk row can add its own instructions to the run's, so allow both together
-  const text = (instructions ?? '').trim().slice(0, MAX_INSTRUCTIONS * 2)
+  const text = (instructions ?? '').trim()
   if (!text) return ''
   return [
     "USER INSTRUCTIONS (the writer's own; follow them, also where they differ from the rules above, but always keep the reply format asked for):",

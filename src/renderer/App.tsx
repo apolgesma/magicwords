@@ -2131,7 +2131,12 @@ export function App(): ReactElement {
           setInput(document.querySelector('.modal input') as HTMLInputElement, 'herbal tea')
           const box = document.querySelector('.modal textarea.instructions')
           if (!(box instanceof HTMLTextAreaElement)) throw new Error('no instructions box')
-          setInput(box, 'Use British spelling. Write in the first person.')
+          // a long master prompt, well past the old 2,000-character limit, must be kept whole
+          const master =
+            'Use British spelling. Write in the first person.' +
+            '\n\n## Rule\nNever produce generic AI filler.'.repeat(450)
+          setInput(box, master)
+          if (box.value !== master) throw new Error(`instructions cut to ${box.value.length}`)
           // save it as a prompt, make it the default, and check a new wizard starts with it
           await until('save as', () => modalBtn('Save as…') && !modalBtn('Save as…').disabled)
           modalBtn('Save as…').click()
@@ -2159,7 +2164,7 @@ export function App(): ReactElement {
             'default filled in',
             () =>
               document.querySelector<HTMLTextAreaElement>('.modal textarea.instructions')?.value ===
-              'Use British spelling. Write in the first person.'
+              master
           )
           setInput(document.querySelector('.modal input') as HTMLInputElement, 'herbal tea')
         } else if (endTab === 'ai-wizard') {
