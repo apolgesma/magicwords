@@ -3,7 +3,7 @@ import { startFakeAnthropic, type FakeAnthropic } from '../scripts/fakeAnthropic
 import { assembleArticle, fixSectionHeading, stripLeadingHeading } from '../src/core/ai/assemble'
 import { MAX_BULK, parseBulkInput } from '../src/core/ai/bulkInput'
 import { sectionsForWords } from '../src/core/ai/estimate'
-import type { PromptSpec } from '../src/core/ai/prompts'
+import { MAX_INSTRUCTIONS, type PromptSpec } from '../src/core/ai/prompts'
 import { runSeoCheck } from '../src/core/seo/seoCheck'
 import { AiClient, monthStartIso, type AiRunner, type RunResult } from '../src/main/ai/client'
 import { AiError } from '../src/main/ai/errors'
@@ -81,6 +81,25 @@ describe('contextual synonyms', () => {
 
 describe('editing a selection', () => {
   const text = 'AcmeCorp makes herbal tea for people who like quiet mornings and a good book.'
+
+  it('sends custom instructions with every part of a whole-article rewrite', async () => {
+    const runner = new Scripted(
+      (s) =>
+        `<result>${s.user.replace(/<\/?text>/g, '').replace(/herbal/g, 'calming herbal')}</result>`
+    )
+    const article = Array.from({ length: 4 }, () => `${text} `.repeat(30)).join('\n\n')
+    const r = await new AiTasks(runner).rewriteArticle({
+      text: article,
+      action: 'paraphrase',
+      instructions: 'Use British spelling.'
+    })
+    expect(runner.calls.length).toBeGreaterThan(1)
+    expect(r.parts.length).toBe(runner.calls.length)
+    for (const c of runner.calls) {
+      expect(c.system).toContain('USER INSTRUCTIONS')
+      expect(c.system).toContain('Use British spelling.')
+    }
+  })
 
   it('returns the rewrite, checked', async () => {
     const t = new AiTasks(
@@ -241,6 +260,20 @@ describe('reading a keyword list', () => {
     expect(r.columns).toEqual(['keyword', 'audience', 'tone', 'words'])
   })
 
+  it('reads an instructions column, also called "prompt", and cuts one that is too long', () => {
+    const r = parseBulkInput(
+      `keyword,instructions\nherbal tea,"Mention our shop, in Leeds."\ngreen tea,\nblack tea,${'x'.repeat(MAX_INSTRUCTIONS + 10)}\n`
+    )
+    expect(r.items.map((i) => i.instructions)).toEqual([
+      'Mention our shop, in Leeds.',
+      undefined,
+      'x'.repeat(MAX_INSTRUCTIONS)
+    ])
+    expect(r.longInstructions).toBe(1)
+    expect(parseBulkInput('Keyword;Prompt\na;Be brief.').items[0]?.instructions).toBe('Be brief.')
+    expect(parseBulkInput('just a keyword').longInstructions).toBe(0)
+  })
+
   it('reads semicolon CSV files and a plural header', () => {
     expect(parseBulkInput('keywords;tone\na b;calm\nc d;bold').items.map((i) => i.keyword)).toEqual(
       ['a b', 'c d']
@@ -322,6 +355,15 @@ describe('writing a whole article (real client, fake service)', () => {
     expect(summary.byProject).toHaveLength(1)
     expect(summary.byProject[0]?.projectId).toBe(3)
     expect(a.costUsd).toBeCloseTo(summary.costUsd, 8)
+  })
+
+  it('sends the custom instructions with every request of the article', async () => {
+    await new AiTasks(client).generateArticle({
+      brief: { ...brief, instructions: 'Use British spelling.' }
+    })
+    expect(fake.requests.length).toBeGreaterThan(4)
+    for (const r of fake.requests)
+      expect(JSON.stringify(r.body.system), r.task).toContain('Use British spelling.')
   })
 
   it('reuses one shared prompt block for every part, so it can be cached', async () => {

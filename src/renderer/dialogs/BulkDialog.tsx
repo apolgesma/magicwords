@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react'
 import { MAX_BULK, parseBulkInput } from '../../core/ai/bulkInput'
-import { estimateArticle, sectionsForWords } from '../../core/ai/estimate'
+import { estimateArticle, estimateTokens, sectionsForWords } from '../../core/ai/estimate'
+import { joinInstructions, MAX_INSTRUCTIONS } from '../../core/ai/prompts'
 import { formatUsd } from '../../core/ai/models'
 import { formatSections, type ArticleFormat } from '../../core/formats'
 import { FormatSelect } from '../components/FormatSelect'
+import { InstructionsField } from '../components/InstructionsField'
 import { readIpcError } from '../../shared/aiError'
 import { PROVIDER_NAMES } from '../../core/checks/types'
 import type { AiStatus, BulkState, CheckEstimate, ChecksStatus } from '../../shared/api'
@@ -25,6 +27,11 @@ interface Props {
 }
 
 const LENGTHS = [600, 1000, 1500, 2000]
+
+const clip = (s: string, n: number): string => {
+  const t = s.replace(/\s+/g, ' ').trim()
+  return t.length > n ? `${t.slice(0, n - 1)}…` : t
+}
 const STATUS_TEXT = {
   queued: 'Waiting',
   writing: 'Writing',
@@ -59,6 +66,9 @@ export function BulkDialog({
   const [words, setWords] = useState(1000)
   const [format, setFormat] = useState<ArticleFormat | ''>('')
   const [budget, setBudget] = useState('')
+  const [instructions, setInstructions] = useState('')
+  /** the default saved prompt is filled in once, when the window opens */
+  const [defaultLoaded, setDefaultLoaded] = useState(false)
   const [state, setState] = useState<BulkState | null>(null)
   const [setup, setSetup] = useState(true)
   const [paidPlag, setPaidPlag] = useState(false)
@@ -90,14 +100,20 @@ export function BulkDialog({
   }, [])
 
   const parsed = useMemo(() => parseBulkInput(text), [text])
+  const ownCount = parsed.items.filter((i) => i.instructions).length
   const models = status?.settings
   const estimate = useMemo(() => {
     let expected = 0
     let high = 0
     for (const item of parsed.items) {
       const w = item.words ?? words
+      const own = joinInstructions(instructions, item.instructions)
       const e = estimateArticle(
-        { words: w, sections: formatSections(item.format ?? format, sectionsForWords(w)) },
+        {
+          words: w,
+          sections: formatSections(item.format ?? format, sectionsForWords(w)),
+          extraInputTokens: own ? estimateTokens(own) + 40 : 0
+        },
         {
           quality: models?.qualityModel ?? 'claude-sonnet-5-5',
           fast: models?.fastModel ?? 'claude-haiku-5-5'
@@ -107,7 +123,7 @@ export function BulkDialog({
       high += e.high
     }
     return { expected, high }
-  }, [parsed.items, words, format, models])
+  }, [parsed.items, words, format, models, instructions])
 
   // what the optional paid checks would cost for one article of this length
   const plagProvider = checksStatus?.settings.plagiarismProvider
@@ -144,7 +160,8 @@ export function BulkDialog({
           audience: audience.trim(),
           tone: tone.trim(),
           words,
-          format: format || undefined
+          format: format || undefined,
+          instructions: instructions.trim() || undefined
         },
         projectId,
         maxCostUsd: Number.isFinite(max) && max > 0 ? max : 0,
@@ -236,7 +253,7 @@ export function BulkDialog({
             Keywords{' '}
             <small>
               (one per line, or a CSV with a "keyword" column and optional audience, tone, words,
-              format)
+              format, instructions)
             </small>
             <textarea
               rows={7}
@@ -255,7 +272,15 @@ export function BulkDialog({
                 ` (${parsed.overCap} more than the limit of ${MAX_BULK} were left out)`}
               {parsed.ignored.duplicate > 0 &&
                 ` · ${parsed.ignored.duplicate} duplicate${parsed.ignored.duplicate === 1 ? '' : 's'} ignored`}
+              {ownCount > 0 &&
+                ` · ${ownCount} with ${ownCount === 1 ? 'its' : 'their'} own instructions`}
             </span>
+            {parsed.longInstructions > 0 && (
+              <span className="warn-text">
+                {parsed.longInstructions} row{parsed.longInstructions === 1 ? '' : 's'} had
+                instructions over {MAX_INSTRUCTIONS.toLocaleString()} characters: they were cut.
+              </span>
+            )}
           </div>
           <div className="form two">
             <label>
@@ -305,6 +330,14 @@ export function BulkDialog({
               />
             </label>
           </div>
+          <InstructionsField
+            value={instructions}
+            onChange={setInstructions}
+            useDefault={!defaultLoaded}
+            onLoaded={() => setDefaultLoaded(true)}
+            hint='Added to every article in the run. A CSV "instructions" column adds more for its own keyword.'
+            placeholder="For example: Use British spelling. End every article with a short call to visit our shop."
+          />
           <fieldset className="paid-opt">
             <legend>Paid checks on every article (off by default)</legend>
             {(
@@ -379,6 +412,13 @@ export function BulkDialog({
             <div style={{ width: `${items.length ? (finished / items.length) * 100 : 0}%` }} />
           </div>
           {state.stopReason && <p className="warn">Stopped: {state.stopReason}</p>}
+          {(state.instructions || items.some((i) => i.instructions)) && (
+            <p className="muted small run-instructions" title={state.instructions}>
+              Custom instructions:{' '}
+              {state.instructions ? `"${clip(state.instructions, 140)}"` : 'none for the run'}
+              {items.some((i) => i.instructions) && `, plus their own for the keywords marked ✎`}
+            </p>
+          )}
           <p className="muted small">
             You can close this window; the run keeps going and the articles appear in your library.
           </p>
@@ -416,6 +456,16 @@ export function BulkDialog({
                         </button>
                       ) : (
                         i.keyword
+                      )}
+                      {i.instructions && (
+                        <span
+                          className="muted own-instructions"
+                          title={`Own instructions: ${i.instructions}`}
+                          aria-label="Has its own instructions"
+                        >
+                          {' '}
+                          ✎
+                        </span>
                       )}
                     </td>
                     <td>

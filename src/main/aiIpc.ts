@@ -1,5 +1,5 @@
 import type { BulkItem } from '../core/ai/bulkInput'
-import type { Brief, DraftPart } from '../core/ai/prompts'
+import { MAX_INSTRUCTIONS, type Brief, type DraftPart } from '../core/ai/prompts'
 import type { OutlineSection } from '../core/ai/parse'
 import type { MagicWordsApi } from '../shared/api'
 import { encodeAiError } from '../shared/aiError'
@@ -85,8 +85,16 @@ function briefFrom(v: unknown): Brief {
     audience: str(o.audience ?? '', 'audience', 300),
     tone: str(o.tone ?? '', 'tone', 200),
     words: int(o.words, 'words', 100, 5000),
-    format: formatFrom(o.format)
+    format: formatFrom(o.format),
+    instructions: instructionsFrom(o.instructions)
   }
+}
+
+/** Optional custom instructions: missing or blank means none. */
+function instructionsFrom(v: unknown): string | undefined {
+  if (v === undefined) return undefined
+  const s = str(v, 'custom instructions', MAX_INSTRUCTIONS).trim()
+  return s || undefined
 }
 
 /** An optional format: missing or '' means none. */
@@ -123,7 +131,8 @@ function itemsFrom(v: unknown): BulkItem[] {
       audience: typeof o.audience === 'string' ? o.audience.slice(0, 300) : undefined,
       tone: typeof o.tone === 'string' ? o.tone.slice(0, 200) : undefined,
       words: typeof o.words === 'number' ? int(o.words, 'words', 100, 5000) : undefined,
-      format: formatFrom(o.format)
+      format: formatFrom(o.format),
+      instructions: instructionsFrom(o.instructions)
     }
   })
 }
@@ -134,7 +143,8 @@ function defaultsFrom(v: unknown): BulkDefaults {
     audience: str(o.audience ?? '', 'audience', 300),
     tone: str(o.tone ?? '', 'tone', 200),
     words: int(o.words, 'words', 100, 5000),
-    format: formatFrom(o.format)
+    format: formatFrom(o.format),
+    instructions: instructionsFrom(o.instructions)
   }
 }
 
@@ -208,9 +218,10 @@ export function aiHandlers(ai: AiService, defaultProject: () => number): AiHandl
       const text = aiText(o.text, 'text')
       const action = oneOf(o.action, 'action', EDIT_ACTIONS)
       const tone = typeof o.tone === 'string' ? o.tone.slice(0, 100) : undefined
+      const instructions = instructionsFrom(o.instructions)
       return coded(
         ai.run(requestId(o.requestId), project(o.projectId), (opts) =>
-          ai.tasks.rewriteArticle({ text, action, tone }, opts)
+          ai.tasks.rewriteArticle({ text, action, tone, instructions }, opts)
         )
       )
     },
@@ -261,7 +272,8 @@ export function aiHandlers(ai: AiService, defaultProject: () => number): AiHandl
       const input = {
         title: str(o.title, 'title', 300),
         keyword: str(o.keyword, 'keyword', 200),
-        article: aiText(o.article, 'article')
+        article: aiText(o.article, 'article'),
+        instructions: instructionsFrom(o.instructions)
       }
       return coded(
         ai.run(requestId(o.requestId), project(o.projectId), (opts) =>

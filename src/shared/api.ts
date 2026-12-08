@@ -34,6 +34,7 @@ import type {
 } from '../main/checks/service'
 import type { ChecksSettings } from '../main/checks/settings'
 import type { AppSettings, Theme } from '../main/appSettings'
+import type { SavedPrompt, SavedPrompts } from '../main/savedPrompts'
 import type { ArticleExportRequest, ExportFormat } from '../main/articleExport'
 import type { LicenceStatus } from '../main/licence'
 import type { Notice } from '../main/notices'
@@ -77,7 +78,16 @@ export type {
   ReviewResult
 }
 
-export type { AppSettings, ArticleExportRequest, ExportFormat, LicenceStatus, Notice, Theme }
+export type {
+  AppSettings,
+  ArticleExportRequest,
+  ExportFormat,
+  LicenceStatus,
+  Notice,
+  SavedPrompt,
+  SavedPrompts,
+  Theme
+}
 export type { UpdateStatus }
 export type {
   Aspect,
@@ -147,6 +157,13 @@ export interface MagicWordsApi {
   // app settings, about, licences, error log
   appSettings(): Promise<AppSettings>
   saveAppSettings(patch: Partial<AppSettings>): Promise<AppSettings>
+  /** saved custom instructions for the AI */
+  savedPrompts(): Promise<SavedPrompts>
+  /** save under a name, replacing a prompt with the same name */
+  savePrompt(name: string, text: string): Promise<SavedPrompts>
+  deletePrompt(name: string): Promise<SavedPrompts>
+  /** null: no default */
+  setDefaultPrompt(name: string | null): Promise<SavedPrompts>
   notices(): Promise<Notice[]>
   openDataFolder(): Promise<void>
   openLog(): Promise<void>
@@ -217,6 +234,8 @@ export interface MagicWordsApi {
     text: string
     action: EditAction
     tone?: string
+    /** custom instructions, added to the prompt for every part */
+    instructions?: string
   }): Promise<ArticleRewriteResult>
   aiTitles(req: {
     requestId: string
@@ -245,6 +264,8 @@ export interface MagicWordsApi {
     title: string
     keyword: string
     article: string
+    /** the article's custom instructions, if any */
+    instructions?: string
   }): Promise<MetaResult & { costUsd: number }>
   aiResearch(req: {
     requestId: string
@@ -374,6 +395,10 @@ const names = {
   exportArticle: 0,
   appSettings: 0,
   saveAppSettings: 0,
+  savedPrompts: 0,
+  savePrompt: 0,
+  deletePrompt: 0,
+  setDefaultPrompt: 0,
   notices: 0,
   openDataFolder: 0,
   openLog: 0,

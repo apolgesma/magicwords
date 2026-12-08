@@ -150,7 +150,7 @@ export class AiTasks {
    * the problem spelled out.
    */
   async editSelection(
-    input: { text: string; action: EditAction; tone?: string },
+    input: { text: string; action: EditAction; tone?: string; instructions?: string },
     opts: TaskOptions = {}
   ): Promise<EditResult> {
     const spend = new Spend()
@@ -160,6 +160,7 @@ export class AiTasks {
       text: original,
       action: input.action,
       tone: input.tone,
+      instructions: input.instructions,
       protectedPhrases
     })
 
@@ -196,7 +197,7 @@ export class AiTasks {
    * returned and the rest are marked; if nothing was done yet, the error is passed on.
    */
   async rewriteArticle(
-    input: { text: string; action: EditAction; tone?: string },
+    input: { text: string; action: EditAction; tone?: string; instructions?: string },
     opts: TaskOptions & { onProgress?: (done: number, total: number) => void } = {}
   ): Promise<ArticleRewriteResult> {
     const chunks = chunkText(input.text, REWRITE_PART_WORDS)
@@ -219,7 +220,12 @@ export class AiTasks {
       }
       try {
         const r = await this.editSelection(
-          { text: c.text, action: input.action, tone: input.tone },
+          {
+            text: c.text,
+            action: input.action,
+            tone: input.tone,
+            instructions: input.instructions
+          },
           opts
         )
         costUsd += r.costUsd
@@ -316,7 +322,7 @@ export class AiTasks {
   }
 
   async writeMeta(
-    input: { title: string; keyword: string; article: string },
+    input: { title: string; keyword: string; article: string; instructions?: string },
     opts: TaskOptions = {}
   ): Promise<MetaResult & Costed> {
     const spend = new Spend()
@@ -407,7 +413,10 @@ export class AiTasks {
 
     step('Writing the details and FAQ')
     const body = assembleArticle({ title, intro: intro.text, sections, faq: [] })
-    const meta = await this.writeMeta({ title, keyword: brief.keyword, article: body }, opts)
+    const meta = await this.writeMeta(
+      { title, keyword: brief.keyword, article: body, instructions: brief.instructions },
+      opts
+    )
     add(meta)
 
     const markdown = assembleArticle({ title, intro: intro.text, sections, faq: meta.faq })

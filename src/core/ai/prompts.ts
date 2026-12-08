@@ -42,6 +42,35 @@ export function protectedRule(protectedPhrases: string[]): string {
   return `These words and phrases must appear exactly as written, never changed, translated or removed: ${list.map((p) => `"${p}"`).join(', ')}.`
 }
 
+/** The longest custom instructions accepted, in characters. */
+export const MAX_INSTRUCTIONS = 2000
+
+/** A bulk run's instructions and one row's own instructions, put together. */
+export function joinInstructions(...parts: Array<string | undefined>): string | undefined {
+  const text = parts
+    .map((p) => (p ?? '').trim())
+    .filter(Boolean)
+    .join('\n\n')
+  return text || undefined
+}
+
+/**
+ * The writer's own instructions as a prompt block ('' when there are none). They are added to
+ * the built-in prompt, never replace it: they may override the writing rules, but the reply
+ * format stays, so the answer can still be read.
+ */
+export function instructionsRule(instructions: string | undefined): string {
+  // a bulk row can add its own instructions to the run's, so allow both together
+  const text = (instructions ?? '').trim().slice(0, MAX_INSTRUCTIONS * 2)
+  if (!text) return ''
+  return [
+    "USER INSTRUCTIONS (the writer's own; follow them, also where they differ from the rules above, but always keep the reply format asked for):",
+    '<instructions>',
+    text,
+    '</instructions>'
+  ].join('\n')
+}
+
 // ------------------------------------------------------------------------------ synonyms
 
 export function synonymsPrompt(opts: {
@@ -101,6 +130,8 @@ export function editPrompt(opts: {
   action: EditAction
   tone?: string
   protectedPhrases?: string[]
+  /** the writer's custom instructions */
+  instructions?: string
 }): PromptSpec {
   return {
     task: 'edit',
@@ -112,6 +143,7 @@ export function editPrompt(opts: {
       'Keep Markdown formatting (headings, lists, links, bold) and the number of paragraphs. Keep names, numbers and quoted text exactly.',
       WRITING_RULES,
       protectedRule(opts.protectedPhrases ?? []),
+      instructionsRule(opts.instructions),
       'Reply with the rewritten text only, inside <result></result> tags.'
     ]
       .filter(Boolean)
@@ -133,6 +165,8 @@ export interface Brief {
   words: number
   /** the article's format; none = a general article */
   format?: ArticleFormat
+  /** the writer's custom instructions, added to every prompt for this article */
+  instructions?: string
 }
 
 /** The format's rule for one part of the article, as a prompt line ('' when there is no format). */
@@ -168,6 +202,7 @@ export function titlesPrompt(b: Brief): PromptSpec {
         ? 'Make the 5 titles clearly different from each other. No clickbait, no ALL CAPS, no year unless the keyword has one.'
         : 'Give them different angles: a how-to, a list, a question, a benefit, a comparison. No clickbait, no ALL CAPS, no year unless the keyword has one.',
       formatRule(b, 'title'),
+      instructionsRule(b.instructions),
       'Reply with JSON only: {"titles": ["...", "..."]}'
     ]
       .filter(Boolean)
@@ -189,6 +224,7 @@ export function outlinePrompt(b: Brief, title: string, sections: number): Prompt
       'Order the sections so each builds on the one before. Write each heading so it says what the section answers, and phrase about half of them as the question a reader would ask. Give each section 2 to 5 short points to cover.',
       'Spread the keywords naturally; do not repeat the keyword in every heading.',
       formatRule(b, 'outline'),
+      instructionsRule(b.instructions),
       'Reply with JSON only: {"sections":[{"heading":"...","points":["...","..."]}]}'
     ]
       .filter(Boolean)
@@ -240,10 +276,9 @@ export function draftPrompt(opts: {
     briefText(brief, title),
     '',
     'OUTLINE (the introduction comes first, then these sections in order)',
-    outlineText
-  ]
-    .filter((l) => l !== undefined)
-    .join('\n')
+    outlineText,
+    ...(brief.instructions?.trim() ? ['', instructionsRule(brief.instructions)] : [])
+  ].join('\n')
 
   let instruction: string
   if (part.kind === 'intro') {
@@ -270,7 +305,12 @@ export function draftPrompt(opts: {
   }
 }
 
-export function metaPrompt(opts: { title: string; keyword: string; article: string }): PromptSpec {
+export function metaPrompt(opts: {
+  title: string
+  keyword: string
+  article: string
+  instructions?: string
+}): PromptSpec {
   return {
     task: 'meta',
     tier: 'fast',
@@ -280,8 +320,11 @@ export function metaPrompt(opts: { title: string; keyword: string; article: stri
       'metaTitle: at most 60 characters, includes the main keyword if it reads naturally.',
       'metaDescription: 140 to 160 characters, a clear summary with a reason to click; includes the main keyword once.',
       'faq: 3 to 5 questions a reader would ask after reading, each with a direct answer of at most 55 words taken from the article. Do not add facts the article does not contain.',
+      instructionsRule(opts.instructions),
       'Reply with JSON only: {"metaTitle":"...","metaDescription":"...","faq":[{"question":"...","answer":"..."}]}'
-    ].join('\n'),
+    ]
+      .filter(Boolean)
+      .join('\n'),
     user: `Main keyword: ${opts.keyword}\nTitle: ${opts.title}\n\nARTICLE\n${opts.article}`,
     maxTokens: 6000,
     effort: 'low'

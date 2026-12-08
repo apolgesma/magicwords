@@ -2,7 +2,15 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MAX_INSTRUCTIONS } from '../src/core/ai/prompts'
 import { loadAppSettings, saveAppSettings } from '../src/main/appSettings'
+import {
+  deletePrompt,
+  loadSavedPrompts,
+  MAX_SAVED_PROMPTS,
+  savePrompt,
+  setDefaultPrompt
+} from '../src/main/savedPrompts'
 import { LicenceManager, type LicenceProvider } from '../src/main/licence'
 import { ErrorLog, redact } from '../src/main/log'
 import { menuTemplate } from '../src/main/menu'
@@ -60,6 +68,74 @@ describe('app settings', () => {
     expect(loadAppSettings(store).theme).toBe('system')
     store.setSetting('app_settings', 'null')
     expect(loadAppSettings(store).theme).toBe('system')
+  })
+})
+
+describe('saved prompts', () => {
+  it('saves, replaces by name, sorts, and deletes', () => {
+    const store = memoryStore()
+    expect(loadSavedPrompts(store)).toEqual({ prompts: [], defaultName: null })
+    savePrompt(store, 'Blog  style ', '  Use British spelling. ')
+    savePrompt(store, 'agency', 'Write for agencies.')
+    let s = loadSavedPrompts(store)
+    expect(s.prompts).toEqual([
+      { name: 'agency', text: 'Write for agencies.' },
+      { name: 'Blog style', text: 'Use British spelling.' }
+    ])
+    // the same name in another case replaces it, and takes the new spelling
+    s = savePrompt(store, 'BLOG STYLE', 'First person.')
+    expect(s.prompts.map((p) => p.name)).toEqual(['agency', 'BLOG STYLE'])
+    expect(s.prompts[1]?.text).toBe('First person.')
+    s = deletePrompt(store, 'Agency')
+    expect(s.prompts.map((p) => p.name)).toEqual(['BLOG STYLE'])
+  })
+
+  it('keeps one default, which follows renames by case and goes with a delete', () => {
+    const store = memoryStore()
+    savePrompt(store, 'Blog', 'a')
+    savePrompt(store, 'Shop', 'b')
+    expect(setDefaultPrompt(store, 'blog').defaultName).toBe('Blog')
+    expect(savePrompt(store, 'BLOG', 'c').defaultName).toBe('BLOG')
+    expect(savePrompt(store, 'Shop', 'd').defaultName).toBe('BLOG')
+    expect(() => setDefaultPrompt(store, 'Nope')).toThrow(/no saved prompt/)
+    expect(setDefaultPrompt(store, null).defaultName).toBeNull()
+    setDefaultPrompt(store, 'Shop')
+    expect(deletePrompt(store, 'Shop').defaultName).toBeNull()
+  })
+
+  it('refuses bad input', () => {
+    const store = memoryStore()
+    expect(() => savePrompt(store, '  ', 'x')).toThrow(/name/)
+    expect(() => savePrompt(store, 'n'.repeat(81), 'x')).toThrow(/at most 80/)
+    expect(() => savePrompt(store, 'A', ' ')).toThrow(/no text/)
+    expect(() => savePrompt(store, 'A', 'x'.repeat(MAX_INSTRUCTIONS + 1))).toThrow(/at most/)
+    expect(() => savePrompt(store, 42, 'x')).toThrow(/name/)
+    for (let i = 0; i < MAX_SAVED_PROMPTS; i++) savePrompt(store, `P${i}`, 'x')
+    expect(() => savePrompt(store, 'One more', 'x')).toThrow(/at most 100/)
+    // replacing one is still allowed when the list is full
+    expect(savePrompt(store, 'P1', 'y').prompts).toHaveLength(MAX_SAVED_PROMPTS)
+  })
+
+  it('survives a damaged value', () => {
+    const store = memoryStore()
+    store.setSetting('saved_prompts', '{not json')
+    expect(loadSavedPrompts(store)).toEqual({ prompts: [], defaultName: null })
+    store.setSetting(
+      'saved_prompts',
+      JSON.stringify({
+        prompts: [
+          { name: 'Good', text: 'ok' },
+          { name: '', text: 'x' },
+          null,
+          { name: 'good', text: 'dup' }
+        ],
+        defaultName: 'missing'
+      })
+    )
+    expect(loadSavedPrompts(store)).toEqual({
+      prompts: [{ name: 'Good', text: 'ok' }],
+      defaultName: null
+    })
   })
 })
 

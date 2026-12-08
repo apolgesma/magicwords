@@ -119,6 +119,31 @@ describe('BulkRunner: a normal run', () => {
     expect(lib.getArticle(first?.articleId ?? 0)?.meta.metaTitle).toBe('Meta title for herbal tea')
   })
 
+  it('adds the run’s custom instructions to every article, and a row’s own after them', async () => {
+    const gen = new Gen((b) => article(b.keyword))
+    const r = runner(gen)
+    r.start({
+      items: [{ keyword: 'a' }, { keyword: 'b', instructions: 'Mention Leeds.' }],
+      defaults: { audience: '', tone: '', words: 400, instructions: 'Use British spelling.' },
+      projectId
+    })
+    const s = await r.whenIdle()
+    expect(gen.calls.map((c) => c.brief.instructions)).toEqual([
+      'Use British spelling.',
+      'Use British spelling.\n\nMention Leeds.'
+    ])
+    // the run's view shows both, so the report can say which articles had their own
+    expect(s.instructions).toBe('Use British spelling.')
+    expect(s.items.map((i) => i.instructions)).toEqual([undefined, 'Mention Leeds.'])
+
+    // without any, the brief has none
+    const gen2 = new Gen((b) => article(b.keyword))
+    const r2 = runner(gen2)
+    start(r2, ['c'])
+    await r2.whenIdle()
+    expect(gen2.calls[0]?.brief.instructions).toBeUndefined()
+  })
+
   it('briefs each article from the defaults, and passes the project and protected words', async () => {
     const gen = new Gen((b) => article(b.keyword))
     const r = runner(gen)

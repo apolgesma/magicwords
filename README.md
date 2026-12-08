@@ -72,9 +72,11 @@ Prices for every model are in [src/core/ai/models.ts](src/core/ai/models.ts), da
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Rewrite article | Rewrites the whole article in parts of about 500 words, shows each part's changes and how much of the wording is new; you choose which parts to use |
 | AI edit         | Rewrites the selected text (paraphrase, simplify, expand...) and shows the changes before applying                                                  |
-| New article     | Brief, titles, outline, drafting and meta description, with a cost estimate first                                                                   |
+| New article     | Brief, titles, outline, drafting and meta description, with a cost estimate first; optional custom instructions                                     |
 | Research        | Keyword ideas, intent and questions to add to the project                                                                                           |
 | Bulk            | Up to 50 articles per run, with free checks and a cost estimate; paid checks are off                                                                |
+
+**Custom instructions** (New article, Rewrite article, Bulk) are added to every request on top of MagicWords' own prompt. They can be saved by name, and one can be the default. A bulk CSV can carry an `instructions` column for each keyword.
 
 Words on the **Keep exact** list are given to the AI as a hard rule, and a rewrite that drops one is sent back once and then refused.
 

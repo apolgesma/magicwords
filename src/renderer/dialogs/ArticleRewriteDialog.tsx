@@ -13,6 +13,7 @@ import {
   EstimateLine,
   FormattedText
 } from '../components/AiBits'
+import { InstructionsField } from '../components/InstructionsField'
 import { Modal } from '../components/Modal'
 import { useJob } from '../lib/useJob'
 
@@ -47,6 +48,9 @@ export function ArticleRewriteDialog({
 }: Props): ReactElement {
   const [action, setAction] = useState<EditAction>('paraphrase')
   const [tone, setTone] = useState('friendly')
+  const [instructions, setInstructions] = useState('')
+  /** the default saved prompt is filled in once, when the dialog opens */
+  const [defaultLoaded, setDefaultLoaded] = useState(false)
   const [accepted, setAccepted] = useState<Set<number>>(new Set())
   const job = useJob<ArticleRewriteResult>(onSpent)
   const r = job.result
@@ -57,17 +61,18 @@ export function ArticleRewriteDialog({
 
   const estimate = useMemo(() => {
     const model = status?.settings.qualityModel ?? 'claude-sonnet-5-5'
+    const extra = instructions.trim() ? estimateTokens(instructions.trim()) + 40 : 0
     return estimateCost(
       chunkText(text, PART_WORDS).map((c) => {
         const t = estimateTokens(c.text)
         return {
           model,
-          inputTokens: t + 250,
+          inputTokens: t + 250 + extra,
           outputTokens: Math.round(t * (action === 'expand' ? 1.6 : 1))
         }
       })
     )
-  }, [text, action, status])
+  }, [text, action, status, instructions])
 
   const run = (): void => {
     void job.run((requestId) =>
@@ -76,7 +81,8 @@ export function ArticleRewriteDialog({
         projectId,
         text,
         action,
-        tone: action === 'tone' ? tone : undefined
+        tone: action === 'tone' ? tone : undefined,
+        instructions: instructions.trim() || undefined
       })
     )
   }
@@ -160,6 +166,19 @@ export function ArticleRewriteDialog({
           </label>
         )}
       </div>
+      {!r && (
+        <InstructionsField
+          value={instructions}
+          onChange={setInstructions}
+          useDefault={!defaultLoaded}
+          onLoaded={() => setDefaultLoaded(true)}
+          disabled={job.running}
+          hint="Sent with every part of the article. Names, numbers and the Keep exact words are still kept."
+          placeholder={
+            'For example: Use British spelling. Write for small business owners. Keep the headings as they are.'
+          }
+        />
+      )}
       {!r && !job.running && <EstimateLine range={estimate} />}
       {!r && !job.running && (
         <p className="muted small">

@@ -5,7 +5,7 @@ _Last updated: 2026-12-08_
 ## Status
 
 **All six phases (steps 1-24), Phase 7 (article formats), pictures and Phase 8 (spinning removed): done, with the notes below.** 501 unit tests pass. The Windows
-installer (`release/MagicWords-Setup-0.1.0.exe`, 139 MB, unsigned) builds, and the packaged app
+installer (`release/MagicWords-Setup-0.2.0.exe`, 147 MB, unsigned) builds, and the packaged app
 passes a headless end-to-end self-test that drives the real UI: the editor, the AI scenario and
 the paid-check scenario against local stand-ins for Anthropic, Copyscape, Originality.ai and
 GPTZero, and the Phase 6 screens (`npm run selftest -- release/win-unpacked/MagicWords.exe`).
@@ -34,6 +34,19 @@ relying on them.
 | AI rewrites keep the **Keep exact** words (formerly "protected words") as exact phrases: a rewrite that drops one is sent back once with the reason, then refused.                                                                                                                               |
 | The local uniqueness check compares only texts it is given (the original, the project's saved articles, the other articles of a bulk run). It cannot see the web: that is the paid plagiarism check in Phase 5.                                                                                  |
 | Syllable counts and passive-voice detection are heuristics: close, not exact. The AI-search tab is labelled as good practice, not a guarantee of being cited.                                                                                                                                    |
+
+### Phase 10 results: custom instructions for the AI (2026-12-08)
+
+The writer can give the AI their own instructions when it writes or rewrites an article.
+
+| Part          | What changed                                                                                                                                                                                                                                                                                                   |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prompts       | `instructionsRule` in `src/core/ai/prompts.ts` adds the text as a USER INSTRUCTIONS block to the titles, outline, draft, meta and edit prompts, before the reply-format line. It is added, never a replacement, so the JSON replies and section headings still work. In the draft it sits in the cached block. |
+| Limits        | 2,000 characters for one box (`MAX_INSTRUCTIONS`); a bulk run's and a row's together may reach 4,000. Checked again in the main process (`aiIpc.ts`). Cost estimates count the extra prompt text (`ArticlePlan.extraInputTokens`).                                                                             |
+| Saved prompts | `src/main/savedPrompts.ts`, one JSON value in the settings table: names unique ignoring case, at most 100, one optional default. Shared UI `src/renderer/components/InstructionsField.tsx`; the default fills in once per dialog.                                                                              |
+| Where         | New article (Brief step), Rewrite article (every part), Bulk (the run, plus an `instructions`/`prompt` CSV column added after the run's; rows with their own are marked ✎, and the run shows its instructions).                                                                                                |
+| Self-test     | The bulk step uses run and row instructions and checks the run's state; end states `ai-brief` (saves a prompt, makes it the default, reopens the wizard), `ai-bulk-setup`, `rewrite-form`.                                                                                                                     |
+| Not done      | Not tried against a live AI service. The instructions used are not stored with each saved article.                                                                                                                                                                                                             |
 
 ### Phase 9 results: a formatted editor (2026-12-08)
 

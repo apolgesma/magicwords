@@ -24,6 +24,10 @@ import {
   cleanDraft,
   draftPrompt,
   editPrompt,
+  instructionsRule,
+  joinInstructions,
+  MAX_INSTRUCTIONS,
+  metaPrompt,
   outlinePrompt,
   protectedRule,
   sectionBudget,
@@ -124,6 +128,14 @@ describe('estimates', () => {
     const mid = estimateArticle({ words: 1000, sections: 6 }, models)
     expect(mid.expected).toBeGreaterThan(0.005)
     expect(mid.high).toBeLessThan(0.5)
+  })
+
+  it('counts extra prompt text in every request', () => {
+    const plain = articleCalls({ words: 1000, sections: 5 }, models)
+    const extra = articleCalls({ words: 1000, sections: 5, extraInputTokens: 100 }, models)
+    expect(extra.map((c) => c.inputTokens - (plain[extra.indexOf(c)]?.inputTokens ?? 0))).toEqual(
+      plain.map(() => 100)
+    )
   })
 
   it('picks a sensible number of sections', () => {
@@ -277,6 +289,72 @@ describe('prompts', () => {
     expect(a.user).toContain('2 to 3 sentences')
     expect(b.user).toContain('ALREADY WRITTEN:\nEarlier text.')
     expect(b.user).toContain('## Why K?')
+  })
+
+  it('adds custom instructions to every article step, before the reply format', () => {
+    const plain = { keyword: 'k', secondary: [], audience: '', tone: '', words: 800 }
+    const brief = { ...plain, instructions: '  Use British spelling.  ' }
+    const outline = [{ heading: 'What is K?', points: [] }]
+    const text = (s: { system: string | Array<{ text: string }> }): string =>
+      typeof s.system === 'string' ? s.system : s.system.map((b) => b.text).join('\n')
+    const specs = [
+      titlesPrompt(brief),
+      outlinePrompt(brief, 'T', 3),
+      draftPrompt({ brief, title: 'T', outline, part: { kind: 'intro' }, written: '' }),
+      metaPrompt({ title: 'T', keyword: 'k', article: 'A', instructions: brief.instructions })
+    ]
+    for (const s of specs) {
+      const sys = text(s)
+      expect(sys).toContain('USER INSTRUCTIONS')
+      expect(sys).toContain('<instructions>\nUse British spelling.\n</instructions>')
+      const reply = sys.indexOf('Reply with JSON')
+      if (reply >= 0) expect(sys.indexOf('USER INSTRUCTIONS')).toBeLessThan(reply)
+    }
+    // the draft's instructions are inside the cached block, the same for every part
+    const d = draftPrompt({ brief, title: 'T', outline, part: { kind: 'intro' }, written: '' })
+    expect(Array.isArray(d.system) && d.system[0]?.text).toContain('Use British spelling.')
+
+    // none, or only blanks: the prompts are exactly as before
+    expect(instructionsRule(undefined)).toBe('')
+    expect(instructionsRule('  \n ')).toBe('')
+    expect(text(titlesPrompt({ ...plain, instructions: ' ' }))).toBe(text(titlesPrompt(plain)))
+    expect(
+      text(
+        draftPrompt({
+          brief: { ...plain, instructions: '' },
+          title: 'T',
+          outline,
+          part: { kind: 'intro' },
+          written: ''
+        })
+      )
+    ).toBe(
+      text(draftPrompt({ brief: plain, title: 'T', outline, part: { kind: 'intro' }, written: '' }))
+    )
+    expect(text(metaPrompt({ title: 'T', keyword: 'k', article: 'A' }))).not.toContain(
+      'USER INSTRUCTIONS'
+    )
+
+    // room for a bulk run's instructions plus a row's own, and never more
+    const long = instructionsRule('x'.repeat(MAX_INSTRUCTIONS * 3))
+    expect(long).toContain('x'.repeat(MAX_INSTRUCTIONS * 2))
+    expect(long).not.toContain('x'.repeat(MAX_INSTRUCTIONS * 2 + 1))
+  })
+
+  it('joins a run’s instructions and a row’s own', () => {
+    expect(joinInstructions(' Run. ', 'Row.')).toBe('Run.\n\nRow.')
+    expect(joinInstructions(undefined, 'Row.')).toBe('Row.')
+    expect(joinInstructions('', '  ')).toBeUndefined()
+  })
+
+  it('adds custom instructions to an edit, before the reply format', () => {
+    const sys = editPrompt({ text: 'x', action: 'shorten', instructions: 'Use British spelling.' })
+      .system as string
+    expect(sys.indexOf('Use British spelling.')).toBeGreaterThan(0)
+    expect(sys.indexOf('Use British spelling.')).toBeLessThan(sys.indexOf('Reply with'))
+    expect(editPrompt({ text: 'x', action: 'shorten', instructions: ' ' }).system).toBe(
+      editPrompt({ text: 'x', action: 'shorten' }).system
+    )
   })
 
   it('cleans a drafted part', () => {

@@ -752,8 +752,12 @@ export function App(): ReactElement {
       await wait(100)
 
       // ---- the real key bindings and mouse handlers, not just the controller methods
-      const setInput = (el: HTMLInputElement, value: string): void => {
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+      const setInput = (el: HTMLInputElement | HTMLTextAreaElement, value: string): void => {
+        const proto =
+          el instanceof HTMLTextAreaElement
+            ? HTMLTextAreaElement.prototype
+            : HTMLInputElement.prototype
+        const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
         setter?.call(el, value)
         el.dispatchEvent(new Event('input', { bubbles: true }))
       }
@@ -1264,9 +1268,20 @@ export function App(): ReactElement {
       steps.bulkCap = modalHas('50 keywords')
       setArea(
         document.querySelector('textarea[aria-label="Keywords"]') as HTMLTextAreaElement,
-        'green tea benefits\nblack tea guide\nGreen Tea Benefits'
+        'keyword,instructions\ngreen tea benefits,Mention our tea shop.\nblack tea guide,\nGreen Tea Benefits,'
       )
-      await until('two keywords', () => modalHas('2 keywords') && modalHas('1 duplicate ignored'))
+      await until(
+        'two keywords',
+        () =>
+          modalHas('2 keywords') &&
+          modalHas('1 duplicate ignored') &&
+          modalHas('1 with its own instructions')
+      )
+      // custom instructions for the whole run, on top of the row's own
+      setInput(
+        document.querySelector('.modal textarea.instructions') as HTMLTextAreaElement,
+        'Use British spelling.'
+      )
       modalBtn('Write 2 articles').click()
       await until(
         'bulk finished',
@@ -1276,6 +1291,16 @@ export function App(): ReactElement {
       steps.bulkRows = [...document.querySelectorAll('.bulk-table tbody tr')].map((r) =>
         r.textContent?.replace(/\s+/g, ' ').trim().slice(0, 80)
       )
+      const runState = await window.mw.bulkState()
+      const bulkInstructions = {
+        run: runState.instructions,
+        own: runState.items.map((i) => i.instructions ?? null),
+        shown: document.querySelector('.run-instructions')?.textContent ?? '',
+        marked: document.querySelectorAll('.bulk-table .own-instructions').length
+      }
+      steps.bulkInstructions = bulkInstructions
+      if (runState.instructions !== 'Use British spelling.' || bulkInstructions.marked !== 1)
+        throw new Error(`bulk instructions not used: ${JSON.stringify(bulkInstructions)}`)
       await wait(200)
       const saved = await window.mw.listArticles(pid)
       if (saved.length !== articlesBefore + 2)
@@ -1969,13 +1994,22 @@ export function App(): ReactElement {
         return { ok: true, steps }
       }
 
-      // end state for a screenshot of Rewrite article with its parts (MW_END_TAB=rewrite)
-      if (endTab === 'rewrite') {
+      // end states for screenshots of Rewrite article: with its parts (MW_END_TAB=rewrite), or
+      // the form before the rewrite (MW_END_TAB=rewrite-form)
+      if (endTab === 'rewrite' || endTab === 'rewrite-form') {
         tabButton('Synonyms').click()
         load(SEO_ARTICLE)
         c.setSelection(0, 0)
         toolbarBtn('Rewrite article').click()
         await until('rewrite dialog', () => modalHas('Rewrite article') && modalBtn('Rewrite'))
+        if (endTab === 'rewrite-form') {
+          // stop before the rewrite: the form with the custom instructions box
+          await until('saved prompts', () =>
+            document.querySelector('.modal select[aria-label="Saved prompts"]')
+          )
+          await wait(300)
+          return { ok: true, steps }
+        }
         modalBtn('Rewrite').click()
         await until('rewrite parts', () => document.querySelector('.rewrite-part'))
         await wait(300)
@@ -2057,7 +2091,7 @@ export function App(): ReactElement {
         return { ok: true, steps }
       }
 
-      // end states for screenshots of the AI dialogs (MW_END_TAB=ai-settings, ai-edit, ai-bulk, ai-wizard)
+      // end states for screenshots of the AI dialogs (MW_END_TAB=ai-settings, ai-edit, ai-bulk, ai-brief, ai-wizard)
       if (endTab.startsWith('ai-')) {
         tabButton('Synonyms').click()
         load(
@@ -2075,6 +2109,59 @@ export function App(): ReactElement {
         } else if (endTab === 'ai-bulk') {
           toolbarBtn('Bulk').click()
           await until('bulk table', () => document.querySelector('.bulk-table'))
+        } else if (endTab === 'ai-bulk-setup') {
+          toolbarBtn('Bulk').click()
+          await until('bulk window', () => modalBtn('New run') || modalBtn('Close'))
+          modalBtn('New run')?.click()
+          const kw = await until('keywords box', () =>
+            document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Keywords"]')
+          )
+          setArea(
+            kw,
+            'keyword,instructions\nherbal tea benefits,Mention our tea shop in Leeds.\nhow to brew green tea,\nbest tea for sleep,'
+          )
+          setInput(
+            document.querySelector('.modal textarea.instructions') as HTMLTextAreaElement,
+            'Use British spelling.'
+          )
+          await until('own instructions counted', () => modalHas('1 with its own instructions'))
+        } else if (endTab === 'ai-brief') {
+          toolbarBtn('New article').click()
+          await until('wizard', () => modalHas('Brief') && document.querySelector('.modal input'))
+          setInput(document.querySelector('.modal input') as HTMLInputElement, 'herbal tea')
+          const box = document.querySelector('.modal textarea.instructions')
+          if (!(box instanceof HTMLTextAreaElement)) throw new Error('no instructions box')
+          setInput(box, 'Use British spelling. Write in the first person.')
+          // save it as a prompt, make it the default, and check a new wizard starts with it
+          await until('save as', () => modalBtn('Save as…') && !modalBtn('Save as…').disabled)
+          modalBtn('Save as…').click()
+          const name = await until('name box', () =>
+            document.querySelector<HTMLInputElement>(
+              '.modal input[aria-label="Name for the saved prompt"]'
+            )
+          )
+          setInput(name, 'British blog')
+          modalBtn('Save').click()
+          const defaultBox = await until('default box', () =>
+            [...document.querySelectorAll<HTMLLabelElement>('.modal .saved-prompts label')]
+              .find((l) => l.textContent?.includes('Default'))
+              ?.querySelector('input')
+          )
+          defaultBox.click()
+          await until('marked default', () =>
+            [...document.querySelectorAll('.modal select[aria-label="Saved prompts"] option')].some(
+              (o) => o.textContent === 'British blog (default)'
+            )
+          )
+          await closeModal()
+          toolbarBtn('New article').click()
+          await until(
+            'default filled in',
+            () =>
+              document.querySelector<HTMLTextAreaElement>('.modal textarea.instructions')?.value ===
+              'Use British spelling. Write in the first person.'
+          )
+          setInput(document.querySelector('.modal input') as HTMLInputElement, 'herbal tea')
         } else if (endTab === 'ai-wizard') {
           toolbarBtn('New article').click()
           await until('wizard', () => modalHas('Brief') && document.querySelector('.modal input'))

@@ -1,7 +1,7 @@
 import { MAX_BULK, type BulkItem } from '../../core/ai/bulkInput'
 import { CheckError } from '../../core/checks/errors'
 import { parseStructure, readableText } from '../../core/text/markdown'
-import type { Brief } from '../../core/ai/prompts'
+import { joinInstructions, type Brief } from '../../core/ai/prompts'
 import type { ArticleFormat } from '../../core/formats'
 import { uniqueness } from '../../core/seo/uniqueness'
 import { runGeoCheck } from '../../core/seo/geoCheck'
@@ -41,6 +41,8 @@ export interface BulkItemState {
   aiFlagged?: number
   /** reasons this article needs a human look */
   flags: string[]
+  /** this keyword's own custom instructions (from the CSV), if it had any */
+  instructions?: string
   costUsd: number
 }
 
@@ -55,6 +57,8 @@ export interface BulkState {
   maxCostUsd: number
   /** which paid checks this run uses (off unless the user asked for them) */
   paid: PaidChoice
+  /** the custom instructions for every article of the run, if any */
+  instructions?: string
 }
 
 export interface PaidChoice {
@@ -80,6 +84,8 @@ export interface BulkDefaults {
   words: number
   /** format for items whose row does not name one */
   format?: ArticleFormat
+  /** custom instructions for every article; a row's own are added after them */
+  instructions?: string
 }
 
 export interface BulkStart {
@@ -144,7 +150,8 @@ export class BulkRunner {
       items: this.items.map((i) => ({ ...i, flags: [...i.flags] })),
       costUsd: Math.round(this.items.reduce((n, i) => n + i.costUsd, 0) * 1e6) / 1e6,
       maxCostUsd: this.maxCost,
-      paid: { ...this.paid }
+      paid: { ...this.paid },
+      instructions: this.defaults.instructions
     }
   }
 
@@ -190,7 +197,8 @@ export class BulkRunner {
       step: '',
       retries: 0,
       flags: [],
-      costUsd: 0
+      costUsd: 0,
+      instructions: i.instructions
     }))
     this.begin()
   }
@@ -296,7 +304,8 @@ export class BulkRunner {
       audience: input.audience ?? this.defaults.audience,
       tone: input.tone ?? this.defaults.tone,
       words: input.words ?? this.defaults.words,
-      format: input.format ?? this.defaults.format
+      format: input.format ?? this.defaults.format,
+      instructions: joinInstructions(this.defaults.instructions, input.instructions)
     }
     item.status = 'writing'
     item.error = undefined

@@ -1,9 +1,15 @@
 import { useMemo, useRef, useState, type ReactElement } from 'react'
 import { assembleArticle } from '../../core/ai/assemble'
-import { estimateArticle, estimateCost, sectionsForWords } from '../../core/ai/estimate'
+import {
+  estimateArticle,
+  estimateCost,
+  estimateTokens,
+  sectionsForWords
+} from '../../core/ai/estimate'
 import { formatUsd } from '../../core/ai/models'
 import { FORMATS, formatSections, type ArticleFormat } from '../../core/formats'
 import { FormatSelect } from '../components/FormatSelect'
+import { InstructionsField } from '../components/InstructionsField'
 import { wordList } from '../../core/text/readability'
 
 const countWords = (s: string): number => wordList(s).length
@@ -59,6 +65,9 @@ export function ArticleWizard({
   const [tone, setTone] = useState(TONES[0] as string)
   const [words, setWords] = useState(1000)
   const [format, setFormat] = useState<ArticleFormat | ''>(initial.format ?? '')
+  const [instructions, setInstructions] = useState('')
+  /** the default saved prompt is filled in once, the first time the Brief step shows */
+  const [defaultLoaded, setDefaultLoaded] = useState(false)
 
   const [titles, setTitles] = useState<string[]>([])
   const [title, setTitle] = useState('')
@@ -89,18 +98,20 @@ export function ArticleWizard({
       audience: audience.trim(),
       tone: tone.trim(),
       words,
-      format: format || undefined
+      format: format || undefined,
+      instructions: instructions.trim() || undefined
     }),
-    [keyword, secondary, audience, tone, words, format]
+    [keyword, secondary, audience, tone, words, format, instructions]
   )
   const sectionCount = formatSections(format, sectionsForWords(words))
+  const extraInputTokens = brief.instructions ? estimateTokens(brief.instructions) + 40 : 0
   const total = useMemo(
     () =>
       estimateArticle(
-        { words, sections: sectionCount },
+        { words, sections: sectionCount, extraInputTokens },
         { quality: models.qualityModel, fast: models.fastModel }
       ),
-    [words, sectionCount, models.qualityModel, models.fastModel]
+    [words, sectionCount, extraInputTokens, models.qualityModel, models.fastModel]
   )
   const addSpent = (usd: number): void => setSpent((s) => s + usd)
 
@@ -176,7 +187,14 @@ export function ArticleWizard({
   const makeMeta = async (i: string, s: string[]): Promise<void> => {
     const article = assembleArticle({ title, intro: i, sections: s, faq: [] })
     const r = (await job.run((requestId) =>
-      window.mw.aiMeta({ requestId, projectId, title, keyword: brief.keyword, article })
+      window.mw.aiMeta({
+        requestId,
+        projectId,
+        title,
+        keyword: brief.keyword,
+        article,
+        instructions: brief.instructions
+      })
     )) as (MetaResult & { costUsd: number }) | null
     if (!r) return
     addSpent(r.costUsd)
@@ -384,6 +402,16 @@ export function ArticleWizard({
               <small>{sectionCount} sections plus an introduction and an FAQ</small>
             </label>
           </div>
+          <InstructionsField
+            value={instructions}
+            onChange={setInstructions}
+            useDefault={!defaultLoaded}
+            onLoaded={() => setDefaultLoaded(true)}
+            hint="Added to every step (titles, outline, writing, details). They can change the writing rules but not the structure the app needs."
+            placeholder={
+              'Anything else the AI should follow, for example:\nUse British spelling. Write in the first person. Mention our free trial in the last section. Avoid the word "delve".'
+            }
+          />
           <EstimateLine range={total} label="Writing the whole article would cost" />
           <p className="muted small">
             Uses {models.qualityModel} for the writing and {models.fastModel} for titles and
@@ -531,7 +559,7 @@ export function ArticleWizard({
                 {' · '}
                 {formatUsd(
                   estimateArticle(
-                    { words, sections: outline.length || sectionCount },
+                    { words, sections: outline.length || sectionCount, extraInputTokens },
                     { quality: models.qualityModel, fast: models.fastModel },
                     { pickTitle: false }
                   ).expected

@@ -11,6 +11,7 @@ import type { ChecksService } from './checks/service'
 import { exportReport } from './reportExport'
 import { EXPORT_FORMATS, exportArticle, type ExportFormat } from './articleExport'
 import { loadAppSettings, saveAppSettings, type AppSettings } from './appSettings'
+import { deletePrompt, loadSavedPrompts, savePrompt, setDefaultPrompt } from './savedPrompts'
 import type { ErrorLog } from './log'
 import type { LicenceManager } from './licence'
 import { readNotices } from './notices'
@@ -190,6 +191,10 @@ export function registerIpc(
       parts.applySettings(next)
       return next
     },
+    savedPrompts: () => loadSavedPrompts(s.library),
+    savePrompt: (name, text) => savePrompt(s.library, name, text),
+    deletePrompt: (name) => deletePrompt(s.library, name),
+    setDefaultPrompt: (name) => setDefaultPrompt(s.library, name),
     notices: () => readNotices(parts.licensesDir),
     openDataFolder: async () => {
       const err = await shell.openPath(s.userDataDir)

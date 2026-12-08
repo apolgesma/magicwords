@@ -55,6 +55,8 @@ export interface ArticlePlan {
   words: number
   /** number of body sections in the outline (the intro and the closing are extra) */
   sections: number
+  /** prompt text added to every request, such as custom instructions (in tokens) */
+  extraInputTokens?: number
 }
 
 export interface ModelChoice {
@@ -83,7 +85,8 @@ export function articleCalls(
     written += wordsToTokens(wordsPerPart)
   }
   calls.push({ model: models.fast, inputTokens: written + 300, outputTokens: 600 })
-  return calls
+  const extra = plan.extraInputTokens ?? 0
+  return extra ? calls.map((c) => ({ ...c, inputTokens: c.inputTokens + extra })) : calls
 }
 
 export function estimateArticle(
